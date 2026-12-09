@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"runtime"
 	"strings"
 	"time"
 
@@ -233,15 +234,15 @@ func liveRemote(ctx context.Context, r *drun) []check {
 	if !cfg.LiveAdvertiseRemoteHost {
 		c := mk(lvWarn, title, "remote access is on for %s, but a viewer outside the home network cannot receive video: no public address is offered (LiveAdvertiseRemoteHost is false)", host).data(data)
 		if udpHost == "127.0.0.1" {
-			return []check{c.fix("in %s set \"LiveUdpAddress\": \"0.0.0.0:%s\", \"LiveAdvertiseHosts\": [\"<this PC's LAN IPv4>\"] and \"LiveAdvertiseRemoteHost\": true (loopback %s cannot be forwarded), then holocron restart --detach ; see %s", r.e.paths.Config, port, cfg.LiveUdpAddress, docs)}
+			return []check{c.fix("in %s set \"LiveUdpAddress\": \"0.0.0.0:%s\", \"LiveAdvertiseHosts\": [\"<"+thisHost()+"'s LAN IPv4>\"] and \"LiveAdvertiseRemoteHost\": true (loopback %s cannot be forwarded), then holocron restart --detach ; see %s", r.e.paths.Config, port, cfg.LiveUdpAddress, docs)}
 		}
 		return []check{c.fix("holocron config set LiveAdvertiseRemoteHost true, then holocron restart --detach ; see %s", docs)}
 	}
 	target := udpHost
 	if udpHost == "0.0.0.0" {
-		target = "this PC's LAN address"
+		target = thisHost() + "'s LAN address"
 	}
-	out := []check{mk(lvInfo, title, "offered to viewers outside the home network as %s, media on UDP %s: the router must forward UDP external port %s (the same number) to %s port %s, and Windows Firewall must allow it inbound from any address; the doctor cannot see the router", host, port, port, target, port).data(data)}
+	out := []check{mk(lvInfo, title, "offered to viewers outside the home network as %s, media on UDP %s: the router must forward UDP external port %s (the same number) to %s port %s, and %s must allow it inbound from any address; the doctor cannot see the router", host, port, port, target, port, firewallName()).data(data)}
 	if !r.deep {
 		return out
 	}
@@ -249,7 +250,7 @@ func liveRemote(ctx context.Context, r *drun) []check {
 	defer cancel()
 	ips, err := r.d.lookupIP(lctx, host)
 	if err != nil {
-		return append(out, mk(lvWarn, title, "%s does not resolve on this PC (%v): the live instance skips it and offers no public address", host, err).fix("check the dynamic-DNS name and its update client ; nslookup %s", host))
+		return append(out, mk(lvWarn, title, "%s does not resolve on %s (%v): the live instance skips it and offers no public address", host, thisHost(), err).fix("check the dynamic-DNS name and its update client ; nslookup %s", host))
 	}
 	var all, public []string
 	for _, ip := range ips {
@@ -259,7 +260,29 @@ func liveRemote(ctx context.Context, r *drun) []check {
 		}
 	}
 	if len(public) == 0 {
-		return append(out, mk(lvWarn, title, "%s resolves on this PC to %s only, none of them public: a viewer outside the home network is offered no public address", host, strings.Join(all, ", ")).fix("make %s resolve to this home's public address on this PC too (check the router's DNS and the hosts file) ; nslookup %s", host, host))
+		return append(out, mk(lvWarn, title, "%s resolves on %s to %s only, none of them public: a viewer outside the home network is offered no public address", host, thisHost(), strings.Join(all, ", ")).fix("make %s resolve to this home's public address on %s too (check the router's DNS and the hosts file) ; nslookup %s", host, thisHost(), host))
 	}
-	return append(out, mk(lvOK, title, "%s resolves on this PC to %s", host, strings.Join(all, ", ")))
+	return append(out, mk(lvOK, title, "%s resolves on %s to %s", host, thisHost(), strings.Join(all, ", ")))
+}
+
+// doctorGOOS is the platform the doctor words its messages for; tests set it to render both.
+var doctorGOOS = runtime.GOOS
+
+// thisHost names the machine Holocron runs on: "this PC" on Windows, "this machine" elsewhere.
+func thisHost() string {
+	if doctorGOOS == "windows" {
+		return "this PC"
+	}
+	return "this machine"
+}
+
+// firewallName names the host firewall that must allow inbound traffic.
+func firewallName() string {
+	switch doctorGOOS {
+	case "windows":
+		return "Windows Firewall"
+	case "darwin":
+		return "the host firewall (if one is enabled)"
+	}
+	return "the host firewall (if one is enabled, e.g. ufw or nftables)"
 }

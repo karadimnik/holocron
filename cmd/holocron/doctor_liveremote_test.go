@@ -13,6 +13,7 @@ import (
 // live.remote: whether a viewer outside the home network is offered a public address for video.
 // Silent without remote access or live view; the DNS lookup happens only with --deep.
 func TestDoctorLiveRemote(t *testing.T) {
+	setDoctorGOOS(t, "windows")
 	const lanUDP = `"LiveUdpAddress": "0.0.0.0:8189", "LiveAdvertiseHosts": ["192.168.1.50"],`
 	for _, c := range []struct {
 		name, remote, live string
@@ -92,6 +93,59 @@ func TestDoctorLiveRemote(t *testing.T) {
 			}
 			if want := map[bool]int{true: 1, false: 0}[c.deep]; lookups != want {
 				t.Errorf("%d lookups, want %d", lookups, want)
+			}
+		})
+	}
+}
+
+// setDoctorGOOS words the doctor's messages for one platform for the length of the test.
+func setDoctorGOOS(t *testing.T, goos string) {
+	t.Helper()
+	old := doctorGOOS
+	doctorGOOS = goos
+	t.Cleanup(func() { doctorGOOS = old })
+}
+
+// The live remote-video line names the host firewall and the machine per platform: Windows Firewall
+// and "this PC" only on Windows.
+func TestDoctorLiveRemoteWordingPerPlatform(t *testing.T) {
+	for _, c := range []struct {
+		goos, want string
+		not        []string
+	}{
+		{"windows", "to this PC's LAN address port 8189, and Windows Firewall must allow it inbound from any address", nil},
+		{"linux", "to this machine's LAN address port 8189, and the host firewall (if one is enabled, e.g. ufw or nftables) must allow it inbound from any address", []string{"Windows", "this PC"}},
+		{"darwin", "to this machine's LAN address port 8189, and the host firewall (if one is enabled) must allow it inbound from any address", []string{"Windows", "this PC"}},
+	} {
+		t.Run(c.goos, func(t *testing.T) {
+			setDoctorGOOS(t, c.goos)
+			r := newRig(t)
+			remoteRigConfig(t, r, "remote.example.org")
+			r.setConfig(`"LiveViewEnabled": true, "LiveAdvertiseRemoteHost": true, "LiveUdpAddress": "0.0.0.0:8189", "LiveAdvertiseHosts": ["192.168.1.50"],`)
+			r.liveRunning()
+			r.doctorTools(func(d *doctorDeps) { d.http = &http.Client{Transport: refuseRT{}} })
+			out, _, _ := r.run("--json", "doctor", "--group", "live")
+			var rep doctorReport
+			if err := json.Unmarshal([]byte(out), &rep); err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			found := false
+			for _, ch := range rep.Checks {
+				if ch.ID != "live.remote" {
+					continue
+				}
+				found = true
+				if !strings.Contains(ch.Detail, c.want) {
+					t.Errorf("detail %q lacks %q", ch.Detail, c.want)
+				}
+				for _, n := range c.not {
+					if strings.Contains(ch.Detail, n) {
+						t.Errorf("detail %q names %q", ch.Detail, n)
+					}
+				}
+			}
+			if !found {
+				t.Error("no live.remote check")
 			}
 		})
 	}

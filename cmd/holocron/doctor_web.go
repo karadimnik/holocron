@@ -233,7 +233,7 @@ func webRemote(_ context.Context, r *drun) []check {
 	}
 	const docs = "docs/ui.md, section \"Reaching Holocron from outside the home network\""
 	if w.TLSListen == "" {
-		return []check{mk(lvWarn, "remote access", "web.remoteHost is %s but web.tlsListen is empty: remote access is served only by the HTTPS login listener", w.RemoteHost).fix("set web.tlsListen to this PC's private IPv4:port in %s, or remove web.remoteHost ; see %s", r.e.paths.Config, docs)}
+		return []check{mk(lvWarn, "remote access", "web.remoteHost is %s but web.tlsListen is empty: remote access is served only by the HTTPS login listener", w.RemoteHost).fix("set web.tlsListen to "+thisHost()+"'s private IPv4:port in %s, or remove web.remoteHost ; see %s", r.e.paths.Config, docs)}
 	}
 	admins, viewers, err := web.UserRoles(w.AuthDir)
 	if err != nil {
@@ -270,7 +270,7 @@ func webProxy(_ context.Context, r *drun) []check {
 	}
 	const docs = "docs/ui.md, section \"Behind a reverse proxy or a tunnel\""
 	if w.TLSListen == "" {
-		return []check{mk(lvWarn, "trusted proxy", "web.trustedProxy is %s but web.tlsListen is empty: only the HTTPS login listener reads X-Forwarded-For", w.TrustedProxy).fix("set web.tlsListen to this PC's private IPv4:port in %s, or holocron config set web.trustedProxy \"\" ; see %s", r.e.paths.Config, docs)}
+		return []check{mk(lvWarn, "trusted proxy", "web.trustedProxy is %s but web.tlsListen is empty: only the HTTPS login listener reads X-Forwarded-For", w.TrustedProxy).fix("set web.tlsListen to "+thisHost()+"'s private IPv4:port in %s, or holocron config set web.trustedProxy \"\" ; see %s", r.e.paths.Config, docs)}
 	}
 	data := map[string]any{"trustedProxy": w.TrustedProxy}
 	detail := fmt.Sprintf("X-Forwarded-For is read only from connections that come from %s; every other peer's header is ignored. Visitors are labelled lan, tailnet or remote by the address the proxy names", w.TrustedProxy)
@@ -280,7 +280,7 @@ func webProxy(_ context.Context, r *drun) []check {
 	}
 	out := []check{mk(lvInfo, "trusted proxy", "%s", detail).data(data)}
 	if host, _, err := net.SplitHostPort(w.TLSListen); err == nil && host == w.TrustedProxy {
-		out = append(out, mk(lvWarn, "trusted proxy", "web.trustedProxy %s is this PC's own HTTPS listener address: every program on this PC that connects to it is trusted to name any client", w.TrustedProxy).fix("give the proxy its own address (nginx: proxy_bind 127.0.0.2;) and holocron config set web.trustedProxy 127.0.0.2 ; see %s", docs))
+		out = append(out, mk(lvWarn, "trusted proxy", "web.trustedProxy %s is %s's own HTTPS listener address: every program on %s that connects to it is trusted to name any client", w.TrustedProxy, thisHost(), thisHost()).fix("give the proxy its own address (nginx: proxy_bind 127.0.0.2;) and holocron config set web.trustedProxy 127.0.0.2 ; see %s", docs))
 	}
 	return out
 }
