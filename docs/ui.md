@@ -182,7 +182,7 @@ The **Live** tab shows the cameras as a grid of tiles. It needs `LiveViewEnabled
 |---|---|---|
 | `GET /api/live[?open=id,id]` | viewer | `enabled`, `alive`, `hiddenGraceSeconds`, and per camera `name`, `sub`, `main`, `camAlive`, `restarts`, `lastError`. Names only; `cameras` is empty when live view is off. |
 | `POST /api/live/{camera}/whep?stream=sub\|main` | viewer | 201 with the answer SDP. Errors are JSON with generic text: 400 bad `stream` or empty offer, 404 unknown camera or stream not offered, 413 offer too large, 415 not `application/sdp`, 429 too many sessions, 502 "live view is misconfigured" (the relay refused the login, the secret file is missing or not 64 hex characters, or `LiveWhepAddress` is not loopback), 503 "live view is off" or "unavailable", 504 the relay did not answer in 15 s. |
-| `DELETE /api/live/session/{id}` | viewer | Closes that session. An id the web app did not mint, or older than an hour, is 404. |
+| `DELETE /api/live/session/{id}` | viewer | Closes that session. An id the web app did not mint, older than an hour, or opened by another login is 404; an admin may close any. One login holds at most 8 sessions (the 24 in total and 6 per camera caps still apply). |
 
 At most 24 live sessions at a time and 6 per camera; more is 429.
 
