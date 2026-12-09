@@ -50,6 +50,10 @@ type SignedInRow struct {
 	Cameras []string `json:"cameras"` // what it is watching, empty unless State is watching
 	Peer    string   `json:"peer"`    // "" until the first poll of this run
 	Network string   `json:"network"` // lan, tailnet, remote, or "" when unknown
+	// Where the session was opened (stored with it, so it survives a restart); "" for a session
+	// signed in before Holocron recorded it.
+	SignedFrom string `json:"signedFrom"`
+	SignedNet  string `json:"signedNet"`
 }
 
 // WatchRow is the live-view sessions of one login on one camera.
@@ -134,7 +138,8 @@ func (a *API) handleAdminSessions(w http.ResponseWriter, r *http.Request) {
 			}
 			id := loginIDOf(sess.TokenHash)
 			row := SignedInRow{LoginID: id, User: user.Username, Role: effectiveRole(user.Role), Since: sess.CreatedAt,
-				LastActivity: sess.LastSeen, Cameras: []string{}, State: stateNotOnline}
+				LastActivity: sess.LastSeen, Cameras: []string{}, State: stateNotOnline,
+				SignedFrom: sess.CreatedFrom, SignedNet: sess.CreatedNet}
 			if e, ok := a.auth.presence.get(id); ok {
 				row.Peer, row.Network = e.peer, networkOf(e.network, false)
 				if !e.last.Before(row.LastActivity) {

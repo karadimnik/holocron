@@ -55,6 +55,7 @@ type authService struct {
 	trustedProxy netip.Addr
 
 	presence presenceMap // who polled lately: memory only (presence.go)
+	seen     seenAddrs   // the addresses each session was used from: memory only (presence.go)
 
 	hashSlots chan struct{}
 	dummyOnce sync.Once
@@ -87,12 +88,12 @@ const authComponent = "auth"
 
 var authActions = map[string]string{
 	"login": "auth.login", "logout": "auth.logout", "unlock": "user.unlock",
-	"set-password": "user.set_password", "setup": "user.create",
+	"set-password": "user.set_password", "setup": "user.create", "session": "auth.session",
 }
 
 func resultLevel(result string) slog.Level {
 	switch result {
-	case "fail", "throttled", "locked":
+	case "fail", "throttled", "locked", resultNewAddress:
 		return slog.LevelWarn
 	}
 	return slog.LevelInfo
@@ -128,12 +129,12 @@ func (a *authService) storeFailed(action, target string, started time.Time, err 
 
 type ctxKey struct{}
 
-// signedIn is the user behind a valid session cookie.
+// signedIn is the user and the session behind a valid session cookie.
 // A remote request's session is held to the remote limits.
-func (a *authService) signedIn(r *http.Request, remote bool) (User, string, bool) {
+func (a *authService) signedIn(r *http.Request, remote bool) (User, Session, bool) {
 	c, err := r.Cookie(sessionCookie)
 	if err != nil {
-		return User{}, "", false
+		return User{}, Session{}, false
 	}
 	lim := lanSession
 	if remote {
@@ -141,13 +142,13 @@ func (a *authService) signedIn(r *http.Request, remote bool) (User, string, bool
 	}
 	sess, ok := a.sessions.lookupWithin(c.Value, lim)
 	if !ok {
-		return User{}, "", false
+		return User{}, Session{}, false
 	}
 	user, found, err := a.users.GetByID(sess.UserID)
 	if err != nil || !found {
-		return User{}, "", false
+		return User{}, Session{}, false
 	}
-	return user, loginIDOf(sess.TokenHash), true
+	return user, sess, true
 }
 
 // gate is the outermost check: a request with no valid session reaches nothing
@@ -168,7 +169,12 @@ func (a *authService) gate(mux *http.ServeMux, next http.Handler) http.Handler {
 		if remote {
 			remoteHeaders(w, r)
 		}
-		user, loginID, ok := a.signedIn(r, remote)
+		user, sess, ok := a.signedIn(r, remote)
+		loginID := loginIDOf(sess.TokenHash)
+		if ok && a.seen.isNew(sess.TokenHash, from, sess.CreatedFrom) {
+			// Log only: phones move between home Wi-Fi and the tailnet all day, so the session stays valid.
+			a.audit(r, time.Now(), user.Username, user.Username, "session", resultNewAddress)
+		}
 		if ok && remote {
 			user.Role = roleViewer // the remote cap: a viewer whatever the account's role
 		}
@@ -418,7 +424,8 @@ func (a *authService) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if remote {
 		lim = remoteSession
 	}
-	token, err := a.sessions.createWithin(user.ID, lim)
+	ip, _ := a.clientIP(r)
+	token, err := a.sessions.createWithin(user.ID, lim, ip, a.netClass(r))
 	if err != nil {
 		a.storeFailed("auth.login", user.Username, started, err)
 		writeAPIError(w, http.StatusInternalServerError, "sign-in is unavailable")

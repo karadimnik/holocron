@@ -31,6 +31,8 @@ A version is `MAJOR.MINOR.PATCH`, tagged `vMAJOR.MINOR.PATCH`. The public interf
 
 - `auth.log` now records account changes made in the web page with the client's address and a distinct event (`user-add`, `password`, `role-<role>`, `remove`); before, they were written as `ip=local event=set-password`, the same as a command-line change, which keeps `ip=local`.
 
+- A session now remembers the address and network it was signed in from, and `auth.log` gets one `event=session result=new-address` line (also a WARN in the console log) the first time that session is used from another address. The session stays valid, because phones move between the home network and the tailnet all day. Who's online shows a "Signed in from" column.
+
 ## [1.8.0] - 2026-11-06
 
 Holocron can now tell tailnet visitors from the home network when it sits behind a reverse proxy such as nginx with `tailscale serve`. The new setting is **off by default**, so nothing changes until you turn it on.

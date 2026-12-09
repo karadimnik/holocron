@@ -28,7 +28,7 @@
   <div class="panel apanel" id="aOnlinePanel">
     <header><h2>Who is online</h2><span class="muted" id="aOnCount"></span></header>
     <div class="ascroll"><table class="ausers">
-      <thead><tr><th>User</th><th>Role</th><th>Now</th><th>Where</th><th>Signed in</th><th>Last activity</th></tr></thead>
+      <thead><tr><th>User</th><th>Role</th><th>Now</th><th>Where</th><th>Signed in from</th><th>Signed in</th><th>Last activity</th></tr></thead>
       <tbody id="aOnSigned"></tbody>
     </table></div>
     <h3 class="ahead">Watching</h3>
@@ -653,7 +653,7 @@
   function renderOnline(rep) {
     if (!rep) {
       el("aOnCount").textContent = "";
-      el("aOnSigned").innerHTML = '<tr><td colspan="6">Could not read the list.</td></tr>';
+      el("aOnSigned").innerHTML = '<tr><td colspan="7">Could not read the list.</td></tr>';
       el("aOnWatch").innerHTML = "";
       return;
     }
@@ -662,9 +662,10 @@
       const now = s.state === "watching" ? "Watching " + s.cameras.join(", ") : s.online ? "Online" : "Not online";
       const last = (s.precise ? "" : "~") + span(s.lastActivity, rep.now) + " ago";
       return "<tr><td>" + esc(s.user) + '</td><td data-label="Role">' + esc(s.role) + '</td><td data-label="Now">' + esc(now) + '</td><td data-label="Where">' + esc(where(s.network, s.peer)) +
+        '</td><td data-label="Signed in from">' + esc(s.signedFrom ? where(s.signedNet, s.signedFrom) : "-") +
         '</td><td data-label="Signed in">' + esc(span(s.since, rep.now)) + ' ago</td><td data-label="Last activity">' + esc(last) + "</td></tr>";
     });
-    el("aOnSigned").innerHTML = rows.length ? rows.join("") : '<tr><td colspan="6">' + (rep.loginRequired ? "Nobody is signed in." : "No HTTPS login listener, so there are no logins.") + "</td></tr>";
+    el("aOnSigned").innerHTML = rows.length ? rows.join("") : '<tr><td colspan="7">' + (rep.loginRequired ? "Nobody is signed in." : "No HTTPS login listener, so there are no logins.") + "</td></tr>";
     const watch = rep.watching.map((w) => "<tr><td>" + esc(w.user) + '</td><td data-label="Camera">' + esc(w.camera) + '</td><td data-label="Stream">' + esc(w.streams) +
       '</td><td data-label="Sessions">' + w.count + '</td><td data-label="Since">' + esc(span(w.since, rep.now)) + ' ago</td><td data-label="Where">' + esc(where(w.network, w.peer)) + "</td></tr>");
     el("aOnWatch").innerHTML = watch.length ? watch.join("") : '<tr><td colspan="6">Nobody is watching.</td></tr>';
