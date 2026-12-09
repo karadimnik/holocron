@@ -94,6 +94,11 @@ type API struct {
 	live     *liveHub
 	liveOnce sync.Once
 
+	// clipMu guards the clip remux counts: clipsTotal running now, clipsByUser per login (footage.go).
+	clipMu      sync.Mutex
+	clipsTotal  int
+	clipsByUser map[string]int
+
 	// The Controller seam (controller.go) and the Runner of the mutating routes (actions.go).
 	runner    *cli.Runner
 	ctlFixed  Controller // Options.Controller or a test: used as is
