@@ -38,6 +38,7 @@ import (
 	"regexp"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -66,6 +67,16 @@ const (
 	// committed, so a failure can still be answered with an error instead of a
 	// truncated video.
 	clipProbeBytes = 64 << 10
+
+	// maxClips and maxClipsPerUser cap the ffmpeg remuxes running at once, in
+	// total and for one login. A remux is cheap for one viewer but each one is a
+	// process competing with the recorders, so a script or a stuck player must
+	// not be able to start hundreds. Over the cap the answer is 429.
+	maxClips        = 3
+	maxClipsPerUser = 2
+
+	// clipRetryAfter is the Retry-After of that 429, in seconds.
+	clipRetryAfter = 5
 
 	// clipStderrLimit caps what is kept from ffmpeg's stderr. At -loglevel
 	// error there are only ever a few lines.
@@ -535,7 +546,39 @@ func (a *API) handleClip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	user, _ := userFrom(r)
+	release, ok := a.acquireClip(user.Username)
+	if !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(clipRetryAfter))
+		writeAPIError(w, http.StatusTooManyRequests, "too many clips are being prepared, try again in a few seconds")
+		return
+	}
+	defer release()
+
 	a.streamClip(w, r, path, segment)
+}
+
+// acquireClip takes one remux slot for user, or reports that the total or the
+// per-login cap is reached. The returned function gives the slot back.
+func (a *API) acquireClip(user string) (release func(), ok bool) {
+	a.clipMu.Lock()
+	defer a.clipMu.Unlock()
+	if a.clipsTotal >= maxClips || a.clipsByUser[user] >= maxClipsPerUser {
+		return nil, false
+	}
+	if a.clipsByUser == nil {
+		a.clipsByUser = map[string]int{}
+	}
+	a.clipsTotal++
+	a.clipsByUser[user]++
+	return func() {
+		a.clipMu.Lock()
+		defer a.clipMu.Unlock()
+		a.clipsTotal--
+		if a.clipsByUser[user]--; a.clipsByUser[user] <= 0 {
+			delete(a.clipsByUser, user)
+		}
+	}, true
 }
 
 // resolveSegment turns a requested segment name into a path on disk, or refuses.
