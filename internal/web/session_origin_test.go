@@ -10,7 +10,8 @@ import (
 // A session cookie that is used from another address leaves one auth.log line per new address,
 // the session stays valid (log only), and the sessions report says where it was opened.
 func TestSessionFromNewAddressIsLoggedOnce(t *testing.T) {
-	rig := newTLSRig(t, nil)
+	// Remote access is on, so the public address is served (PR 19 refuses a public client otherwise).
+	rig := newTLSRig(t, func(c *Config) { c.RemoteHost = remoteName })
 	login := rig.loginFrom("192.168.1.50:40000", testUser, testPassword)
 	c := sessionCookieOf(login)
 	if c == nil {
@@ -19,7 +20,11 @@ func TestSessionFromNewAddressIsLoggedOnce(t *testing.T) {
 	peers := []string{"192.168.1.50:40000", "192.168.1.99:40000", "100.101.102.103:40000", "203.0.113.9:40000", "192.168.1.99:40001", "192.168.1.50:40002"}
 	var last SessionsReport
 	for _, peer := range peers {
-		if rec := rig.do(tlsReq{path: "/api/live", remote: peer, cookie: c.Value}); rec.Code != 200 {
+		host := ""
+		if !strings.HasPrefix(peer, "192.168.") {
+			host = remoteName // a client outside the home network arrives by the remote name
+		}
+		if rec := rig.do(tlsReq{path: "/api/live", host: host, remote: peer, cookie: c.Value}); rec.Code != 200 {
 			t.Fatalf("GET /api/live from %s = %d, the session must stay valid", peer, rec.Code)
 		}
 	}
