@@ -53,6 +53,8 @@ const (
 	// A page opens six sub tiles and at most one main; two viewers fit.
 	liveMaxSessions          = 24
 	liveMaxSessionsPerCamera = 6
+	// One login may hold six sub tiles, one main and a spare, so one viewer cannot take every slot.
+	liveMaxSessionsPerLogin = 8
 
 	liveMaxOfferBytes = 64 << 10
 	liveDeleteTimeout = 5 * time.Second
@@ -119,6 +121,7 @@ type liveHub struct {
 	sessions     map[string]*liveSession
 	pending      map[string]int
 	pendingTotal int
+	pendingLogin map[string]int
 	logged       map[string]bool
 
 	bw      bandwidthMeter // what the viewers receive, reported by their pages (bandwidth.go)
@@ -137,9 +140,10 @@ func newLiveHub() *liveHub {
 				return http.ErrUseLastResponse
 			},
 		},
-		sessions: map[string]*liveSession{},
-		pending:  map[string]int{},
-		logged:   map[string]bool{},
+		sessions:     map[string]*liveSession{},
+		pending:      map[string]int{},
+		pendingLogin: map[string]int{},
+		logged:       map[string]bool{},
 	}
 }
 
@@ -395,14 +399,14 @@ func (a *API) handleLiveWhep(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !hub.reserve(camera.name) {
+	if !hub.reserve(camera.name, loginFrom(r)) {
 		writeAPIError(w, http.StatusTooManyRequests, "too many live sessions")
 		return
 	}
 	committed := false
 	defer func() {
 		if !committed {
-			hub.release(camera.name)
+			hub.release(camera.name, loginFrom(r))
 		}
 	}()
 
@@ -501,7 +505,9 @@ func (a *API) handleLiveDelete(w http.ResponseWriter, r *http.Request) {
 	hub := a.hub()
 	id := r.PathValue("id")
 	setTarget(r, id)
-	session := hub.take(id)
+	// The loopback listener has no login and is the operator's own page: it may end any session.
+	user, signedIn := userFrom(r)
+	session := hub.take(id, loginFrom(r), !signedIn || isAdmin(user))
 	if session == nil {
 		writeAPIError(w, http.StatusNotFound, "unknown session")
 		return
@@ -536,41 +542,47 @@ func (h *liveHub) purgeLocked(now time.Time) {
 	}
 }
 
-func (h *liveHub) countLocked(camera string) (total, perCamera int) {
+func (h *liveHub) countLocked(camera, loginID string) (total, perCamera, perLogin int) {
 	total = len(h.sessions) + h.pendingTotal
 	perCamera = h.pending[camera]
+	perLogin = h.pendingLogin[loginID]
 	for _, session := range h.sessions {
 		if session.camera == camera {
 			perCamera++
 		}
+		if session.loginID == loginID {
+			perLogin++
+		}
 	}
-	return total, perCamera
+	return total, perCamera, perLogin
 }
 
 // reserve claims a slot before the upstream call, so concurrent offers cannot
-// overshoot the caps.
-func (h *liveHub) reserve(camera string) bool {
+// overshoot the caps. loginID is the login asking ("" is the loopback listener, which has no per-login cap).
+func (h *liveHub) reserve(camera, loginID string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.purgeLocked(h.now())
-	total, perCamera := h.countLocked(camera)
-	if total >= liveMaxSessions || perCamera >= liveMaxSessionsPerCamera {
+	total, perCamera, perLogin := h.countLocked(camera, loginID)
+	if total >= liveMaxSessions || perCamera >= liveMaxSessionsPerCamera || (loginID != "" && perLogin >= liveMaxSessionsPerLogin) {
 		return false
 	}
 	h.pending[camera]++
+	h.pendingLogin[loginID]++
 	h.pendingTotal++
 	return true
 }
 
-func (h *liveHub) release(camera string) {
+func (h *liveHub) release(camera, loginID string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.releaseLocked(camera)
+	h.releaseLocked(camera, loginID)
 }
 
-func (h *liveHub) releaseLocked(camera string) {
+func (h *liveHub) releaseLocked(camera, loginID string) {
 	if h.pending[camera] > 0 {
 		h.pending[camera]--
+		h.pendingLogin[loginID]--
 		h.pendingTotal--
 	}
 }
@@ -598,7 +610,7 @@ func (h *liveHub) commit(camera, upstream string, who liveWho) string {
 	id := hex.EncodeToString(raw)
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.releaseLocked(camera)
+	h.releaseLocked(camera, who.loginID)
 	now := h.now()
 	h.sessions[id] = &liveSession{camera: camera, upstream: upstream, expires: now.Add(liveSessionTTL), liveWho: who, started: now, seen: now}
 	return id
@@ -634,8 +646,9 @@ func (h *liveHub) open() []liveSession {
 	return out
 }
 
-// take removes and returns a session, or nil when the id is unknown or expired.
-func (h *liveHub) take(id string) *liveSession {
+// take removes and returns a session, or nil when the id is unknown, expired or opened by another
+// login and the caller is not an admin.
+func (h *liveHub) take(id, loginID string, admin bool) *liveSession {
 	if !liveSessionID.MatchString(id) {
 		return nil
 	}
@@ -643,6 +656,9 @@ func (h *liveHub) take(id string) *liveSession {
 	defer h.mu.Unlock()
 	h.purgeLocked(h.now())
 	session := h.sessions[id]
+	if session == nil || (!admin && session.loginID != loginID) {
+		return nil
+	}
 	delete(h.sessions, id)
 	return session
 }
