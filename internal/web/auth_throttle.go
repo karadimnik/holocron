@@ -10,9 +10,10 @@ import (
 //
 //   - ipLimiter: a token bucket per client address (the TCP peer, nothing a
 //     client can write), so one machine cannot try passwords quickly.
-//   - lockout: consecutive failures per USERNAME (names that do not exist
-//     included, so the answer never says which names do) with an exponential
-//     delay, so many machines together cannot either.
+//   - lockout: consecutive failures per USERNAME and network class (names that
+//     do not exist included, so the answer never says which names do) with an
+//     exponential delay, so many machines together cannot either, and the
+//     internet cannot lock the home network out.
 // ---------------------------------------------------------------------------
 
 const (
@@ -131,7 +132,10 @@ func (t *failureTable) makeRoomLocked() {
 	delete(t.entries, oldest)
 }
 
-// lockout applies the delay schedule to a store's failure state.
+// lockout applies the delay schedule to a store's failure state. The count is kept per
+// (network class, name), so failures from the internet never lock the same name for the
+// home network or the tailnet: an outsider who knows the owner's name cannot turn the
+// lock against the owner's own sign-in.
 type lockout struct {
 	store UserStore
 	now   func() time.Time
@@ -141,9 +145,15 @@ func newLockout(store UserStore, now func() time.Time) *lockout {
 	return &lockout{store: store, now: now}
 }
 
-// locked reports whether username is refused right now and for how much longer.
-func (l *lockout) locked(username string) (time.Duration, bool) {
-	st, ok := l.store.Failure(username)
+// netClasses are the scopes a failure is counted in.
+var netClasses = []string{netLAN, netTailnet, netRemote}
+
+// scoped is the store key of username in a network class.
+func scoped(class, username string) string { return class + "|" + username }
+
+// locked reports whether username is refused in class right now and for how much longer.
+func (l *lockout) locked(class, username string) (time.Duration, bool) {
+	st, ok := l.store.Failure(scoped(class, username))
 	if !ok {
 		return 0, false
 	}
@@ -153,18 +163,39 @@ func (l *lockout) locked(username string) (time.Duration, bool) {
 	return 0, false
 }
 
-// fail records one failed attempt and starts the delay its count calls for.
-func (l *lockout) fail(username string) FailureState {
-	st, _ := l.store.Failure(username)
+// lockedAnywhere reports whether username is refused in any network class.
+func (l *lockout) lockedAnywhere(username string) bool {
+	for _, class := range netClasses {
+		if _, locked := l.locked(class, username); locked {
+			return true
+		}
+	}
+	return false
+}
+
+// fail records one failed attempt in class and starts the delay its count calls for.
+func (l *lockout) fail(class, username string) FailureState {
+	key := scoped(class, username)
+	st, _ := l.store.Failure(key)
 	now := l.now()
 	st.Count++
 	st.LastFail = now
 	st.LockedUntil = now.Add(lockoutDelay(st.Count))
-	l.store.SetFailure(username, st)
+	l.store.SetFailure(key, st)
 	return st
 }
 
-func (l *lockout) reset(username string) { l.store.ClearFailure(username) }
+// resetClass forgets the failures of username in one class (a sign-in there succeeded).
+func (l *lockout) resetClass(class, username string) {
+	l.store.ClearFailure(scoped(class, username))
+}
+
+// reset forgets the failures of username in every class (`user unlock`).
+func (l *lockout) reset(username string) {
+	for _, class := range netClasses {
+		l.resetClass(class, username)
+	}
+}
 
 // ---------------------------------------------------------------------------
 

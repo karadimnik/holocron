@@ -240,7 +240,7 @@ func (u *UserAdmin) List() ([]UserInfo, error) {
 	for _, x := range users {
 		info := UserInfo{Username: x.Username, Role: effectiveRole(x.Role), CreatedAt: x.CreatedAt}
 		if u.live {
-			_, info.Locked = u.svc.lock.locked(x.Username)
+			info.Locked = u.svc.lock.lockedAnywhere(x.Username)
 		}
 		out = append(out, info)
 	}

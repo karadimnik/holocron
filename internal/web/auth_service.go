@@ -371,7 +371,8 @@ func (a *authService) handleLogin(w http.ResponseWriter, r *http.Request) {
 		a.lock.reset(name)
 		a.audit(r, started, "local", name, "unlock", "applied")
 	}
-	if wait, locked := a.lock.locked(name); locked {
+	class := a.netClass(r) // the lock is per name and network class: the internet cannot lock out the home network
+	if wait, locked := a.lock.locked(class, name); locked {
 		a.audit(r, started, "anonymous", name, "login", "locked")
 		tooManyAttempts(w, wait)
 		return
@@ -398,7 +399,7 @@ func (a *authService) handleLogin(w http.ResponseWriter, r *http.Request) {
 		hash = user.Hash
 	}
 	if !verifyPassword(hash, req.Password) || !found {
-		st := a.lock.fail(name)
+		st := a.lock.fail(class, name)
 		a.audit(r, started, "anonymous", name, "login", "fail")
 		if delay := lockoutDelay(st.Count); delay > 0 {
 			emit(a.log, slog.LevelWarn, "auth.lockout", "anonymous", name, "locked", started, "failures", st.Count, "lockSeconds", int(delay.Seconds()))
@@ -407,7 +408,7 @@ func (a *authService) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	a.lock.reset(name)
+	a.lock.resetClass(class, name)
 	if a.hasher.needsRehash(user.Hash) {
 		a.upgradeHash(user, req.Password, started)
 	}
