@@ -378,6 +378,9 @@ func (c Config) ValidateTLSUsers(store UserStore) error {
 // RequiresToken reports whether requests must carry the token.
 func (c Config) RequiresToken() bool { return c.Token != "" }
 
+// ListenIsLoopback reports whether a web.listen value is reachable from this machine only.
+func ListenIsLoopback(listen string) (bool, error) { return listenIsLoopback(listen) }
+
 // listenIsLoopback reports whether every address the listen host resolves to is
 // a loopback address. An empty host ("" or ":8787") means every interface and is
 // therefore not loopback.
