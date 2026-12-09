@@ -22,7 +22,7 @@ A version is `MAJOR.MINOR.PATCH`, tagged `vMAJOR.MINOR.PATCH`. The public interf
 
 ### Security
 
-- A public client that reaches the HTTPS listener while `web.remoteHost` is empty is now refused with 403 (it used to be treated as a LAN client, with admin rights and 30-day sessions); the port forward only works once remote access is configured.
+- A public client that reaches the HTTPS listener while `web.remoteHost` is empty is now refused with 403 (it used to be treated as a LAN client, with admin rights and 30-day sessions); the port forward only works once remote access is configured. A client in the same IPv6 /64 as a global IPv6 address of this PC's own interfaces still counts as home.
 - `RelayBase` and `RelayApiBase` must now name a loopback address (`127.0.0.1`, `::1`, `localhost`) unless `RelayExternal` is true; `holocron config validate` refuses anything else, because the relay Holocron generates lets anyone who can reach it read every camera without a login.
 
 ## [1.8.0] - 2026-11-06

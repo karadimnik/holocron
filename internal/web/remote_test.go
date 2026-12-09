@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strings"
 	"testing"
@@ -312,5 +313,32 @@ func TestPublicPeerRefusedWhenRemoteAccessIsOff(t *testing.T) {
 	}
 	if rec := rig.do(tlsReq{path: "/api/auth/me", remote: publicPeer}); rec.Code != http.StatusForbidden {
 		t.Errorf("public request, remote access off: %d, want 403", rec.Code)
+	}
+}
+
+// A client in the same /64 as a global IPv6 address of this PC is home (LAN) even with remote
+// access off; another public IPv6 is still refused, and IPv4 is unchanged.
+func TestOwnIPv6PrefixIsHome(t *testing.T) {
+	old := ownPrefixes
+	ownPrefixes = func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("2001:db8:1:2::/64")} }
+	prefixAt = time.Time{}
+	t.Cleanup(func() { ownPrefixes = old; prefixAt = time.Time{} })
+	for ip, want := range map[string]string{
+		"2001:db8:1:2::77": netLAN,
+		"2001:db8:1:3::77": netRemote,
+		"2001:db8:9:2::77": netRemote,
+		"203.0.113.9":      netRemote,
+		"192.168.1.20":     netLAN,
+	} {
+		if got := addrClass(ip); got != want {
+			t.Errorf("addrClass(%s) = %s, want %s", ip, got, want)
+		}
+	}
+	rig := newTLSRig(t, nil)
+	if rec := rig.do(tlsReq{path: "/api/auth/me", remote: "[2001:db8:1:2::77]:5000"}); rec.Code == http.StatusForbidden {
+		t.Errorf("client in the PC's own /64, remote access off: %d, want not 403", rec.Code)
+	}
+	if rec := rig.do(tlsReq{path: "/api/auth/me", remote: "[2001:db8:1:3::77]:5000"}); rec.Code != http.StatusForbidden {
+		t.Errorf("another public IPv6, remote access off: %d, want 403", rec.Code)
 	}
 }

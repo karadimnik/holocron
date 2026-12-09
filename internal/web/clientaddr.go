@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+	"sync"
+	"time"
 
 	"holocron/internal/config"
 )
@@ -87,9 +89,58 @@ func addrClass(ip string) string {
 		}
 	}
 	if PeerIsRemote(ip) {
+		if err == nil && addr.Is6() && inOwnPrefix(addr) {
+			return netLAN // the home's own IPv6 /64: a phone on the home Wi-Fi
+		}
 		return netRemote
 	}
 	return netLAN
+}
+
+// ownPrefixes lists the /64 prefixes of the global IPv6 addresses on this PC's interfaces; a test
+// replaces it. The answer is cached for a short while: interfaces change rarely, requests often.
+var ownPrefixes = interfacePrefixes
+
+var (
+	prefixMu    sync.Mutex
+	prefixAt    time.Time
+	prefixCache []netip.Prefix
+)
+
+// inOwnPrefix reports whether addr is in the same /64 as a global IPv6 address of this PC.
+func inOwnPrefix(addr netip.Addr) bool {
+	prefixMu.Lock()
+	defer prefixMu.Unlock()
+	if time.Since(prefixAt) > 30*time.Second {
+		prefixCache, prefixAt = ownPrefixes(), time.Now()
+	}
+	for _, p := range prefixCache {
+		if p.Contains(addr) {
+			return true
+		}
+	}
+	return false
+}
+
+// interfacePrefixes reads the /64 of every global unicast IPv6 address on this PC's interfaces.
+func interfacePrefixes() []netip.Prefix {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil
+	}
+	var out []netip.Prefix
+	for _, a := range addrs {
+		n, ok := a.(*net.IPNet)
+		if !ok {
+			continue
+		}
+		ip, ok := netip.AddrFromSlice(n.IP)
+		if !ok || ip.Is4() || ip.Is4In6() || !ip.IsGlobalUnicast() || ip.IsPrivate() {
+			continue
+		}
+		out = append(out, netip.PrefixFrom(ip, 64).Masked())
+	}
+	return out
 }
 
 // clientIP is the effective client address of r and whether it was read from a trusted proxy's
