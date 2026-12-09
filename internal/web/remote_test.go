@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strings"
 	"testing"
@@ -157,8 +158,8 @@ func TestRemoteAdminIsCappedToViewer(t *testing.T) {
 
 	off := newTLSRig(t, readWrite)
 	offCookie := off.login(t)
-	if rec := off.do(tlsReq{path: "/api/admin/users", remote: publicPeer, cookie: offCookie}); rec.Code != 200 {
-		t.Errorf("RemoteHost off, public peer: %d (today's behaviour is 200)", rec.Code)
+	if rec := off.do(tlsReq{path: "/api/admin/users", remote: publicPeer, cookie: offCookie}); rec.Code != 403 {
+		t.Errorf("RemoteHost off, public peer: %d, want 403", rec.Code)
 	}
 }
 
@@ -299,5 +300,45 @@ func TestRemoteResponseHeaders(t *testing.T) {
 	}
 	if h := rig.do(tlsReq{path: "/login", remote: lanPeer}).Header(); h.Get("Strict-Transport-Security") != "" {
 		t.Errorf("LAN answer carries HSTS: %v", h)
+	}
+}
+
+// With remote access off (web.remoteHost empty) a public peer is refused, on the login route too:
+// it never gets the LAN rules (admin role, 30-day sessions, the LAN throttle).
+func TestPublicPeerRefusedWhenRemoteAccessIsOff(t *testing.T) {
+	rig := newTLSRig(t, nil)
+	rec := rig.do(tlsReq{method: "POST", path: "/api/auth/login", remote: publicPeer, headers: jsonHdr, body: loginBody(testUser, testPassword)})
+	if rec.Code != http.StatusForbidden || len(rec.Result().Cookies()) != 0 {
+		t.Errorf("public login, remote access off: %d %s, want 403 and no cookie", rec.Code, rec.Body.String())
+	}
+	if rec := rig.do(tlsReq{path: "/api/auth/me", remote: publicPeer}); rec.Code != http.StatusForbidden {
+		t.Errorf("public request, remote access off: %d, want 403", rec.Code)
+	}
+}
+
+// A client in the same /64 as a global IPv6 address of this PC is home (LAN) even with remote
+// access off; another public IPv6 is still refused, and IPv4 is unchanged.
+func TestOwnIPv6PrefixIsHome(t *testing.T) {
+	old := ownPrefixes
+	ownPrefixes = func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("2001:db8:1:2::/64")} }
+	prefixAt = time.Time{}
+	t.Cleanup(func() { ownPrefixes = old; prefixAt = time.Time{} })
+	for ip, want := range map[string]string{
+		"2001:db8:1:2::77": netLAN,
+		"2001:db8:1:3::77": netRemote,
+		"2001:db8:9:2::77": netRemote,
+		"203.0.113.9":      netRemote,
+		"192.168.1.20":     netLAN,
+	} {
+		if got := addrClass(ip); got != want {
+			t.Errorf("addrClass(%s) = %s, want %s", ip, got, want)
+		}
+	}
+	rig := newTLSRig(t, nil)
+	if rec := rig.do(tlsReq{path: "/api/auth/me", remote: "[2001:db8:1:2::77]:5000"}); rec.Code == http.StatusForbidden {
+		t.Errorf("client in the PC's own /64, remote access off: %d, want not 403", rec.Code)
+	}
+	if rec := rig.do(tlsReq{path: "/api/auth/me", remote: "[2001:db8:1:3::77]:5000"}); rec.Code != http.StatusForbidden {
+		t.Errorf("another public IPv6, remote access off: %d, want 403", rec.Code)
 	}
 }

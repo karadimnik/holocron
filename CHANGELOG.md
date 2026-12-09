@@ -22,6 +22,7 @@ A version is `MAJOR.MINOR.PATCH`, tagged `vMAJOR.MINOR.PATCH`. The public interf
 
 ### Security
 
+- A public client that reaches the HTTPS listener while `web.remoteHost` is empty is now refused with 403 (it used to be treated as a LAN client, with admin rights and 30-day sessions); the port forward only works once remote access is configured. A client in the same IPv6 /64 as a global IPv6 address of this PC's own interfaces still counts as home.
 - `RelayBase` and `RelayApiBase` must now name a loopback address (`127.0.0.1`, `::1`, `localhost`) unless `RelayExternal` is true; `holocron config validate` refuses anything else, because the relay Holocron generates lets anyone who can reach it read every camera without a login.
 - Live view: one login can hold at most 8 live sessions, so one viewer can no longer take every slot, and `DELETE /api/live/session/{id}` ends only the caller's own session (an admin, and the loopback page, may end any; another login's session is 404) ([docs/ui.md](docs/ui.md)).
 - `GET /api/clip` now runs at most 3 ffmpeg remuxes at once, and 2 per signed-in account; a request over either cap is answered `429` with `Retry-After`. Before, any viewer could start unlimited remuxes that competed with the recorders for CPU and memory.
