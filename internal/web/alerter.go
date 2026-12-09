@@ -17,17 +17,15 @@ func raise(al Alerter, ev alerts.Event) {
 	}
 }
 
-// accountAlert raises id 141 when the Admin tab created an account or made one an admin, naming
-// the acting user and the client address. A viewer account made by an admin is not an alert.
+// accountAlert raises id 141 when the Admin tab created an account (any role) or made one an
+// admin, naming the acting user, the role and the client address.
 func (a *API) accountAlert(r *http.Request, what, name, role string) {
-	if !strings.EqualFold(strings.TrimSpace(role), roleAdmin) {
-		return
-	}
+	role = strings.ToLower(strings.TrimSpace(role))
 	from := peerAddr(r)
 	if a.auth != nil {
 		from, _ = a.auth.clientIP(r)
 	}
 	raise(a.alerts, alerts.Event{ID: alerts.IDAccountChanged, Severity: alerts.Warning,
-		Title:   "admin account " + what + ": " + name,
-		Message: fmt.Sprintf("%s %s admin account %q from %s", actorOf(r), what, name, from)})
+		Title:   role + " account " + what + ": " + name,
+		Message: fmt.Sprintf("%s %s the %s account %q from %s", actorOf(r), what, role, name, from)})
 }

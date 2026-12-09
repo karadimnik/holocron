@@ -29,7 +29,7 @@ Settings are the `alerts.*` keys in [configuration.md](configuration.md) (`holoc
 | `122` | Error | pruner | the age rule's circuit breaker held a run that would have deleted more than `MaxAgePruneFraction` of the archive. Once per episode; the free-space rule still runs |
 | `130` | Error | supervisor | the relay's control API refused the product's login, so which cameras it is serving cannot be seen; every consumer is kept on the relay. Once per episode; `holocron restart` makes the relay reload the login |
 | `140` | Warning | web | a user name was locked out: its 5th consecutive failed sign-in started the delay. Once per episode and name (a good sign-in, or 24 h without failures, ends the episode); names that do not exist count too. It names the address of the last attempt, never a password |
-| `141` | Warning | web | an admin account was created, or an account was made an admin, from the Admin tab; names the acting user and the client address. Viewer accounts and `holocron user` on the command line raise nothing |
+| `141` | Warning | web | an account of any role was created, or an account was made an admin, from the Admin tab; names the acting user, the role and the client address. `holocron user` on the command line raises nothing |
 
 CONFIRMED against: internal/alerts/event.go (ids, levels), internal/host/host.go (100 to 103, `MaxRestarts` 5 per 30 min, 5 s delay), internal/host/auxiliary.go and internal/app/web.go (104), internal/supervise/down.go (110, repeat), internal/prune/state.go (120 to 122), internal/supervise/loop.go (130), internal/web/auth_service.go and internal/web/alerter.go (140, 141).
 

@@ -70,16 +70,13 @@ func TestAdminAccountAlert(t *testing.T) {
 		}
 	}
 	call("/api/admin/users/add", `{"username":"bob","password":"`+viewerPassword+`","role":"viewer"}`)
-	if n := len(rec.all()); n != 0 {
-		t.Fatalf("a viewer account raised %d alerts", n)
-	}
 	call("/api/admin/users/role", `{"username":"bob","role":"admin"}`)
 	call("/api/admin/users/add", `{"username":"carol","password":"`+viewerPassword+`"}`)
 	got := rec.all()
-	if len(got) != 2 {
-		t.Fatalf("alerts: %+v", got)
+	if len(got) != 3 || !strings.Contains(got[0].Title, "viewer") {
+		t.Fatalf("alerts (a viewer account, a promotion, an admin account): %+v", got)
 	}
-	for i, name := range []string{"bob", "carol"} {
+	for i, name := range []string{"bob", "bob", "carol"} {
 		e := got[i]
 		if e.ID != alerts.IDAccountChanged || !strings.Contains(e.Message, name) || !strings.Contains(e.Message, testUser) || !strings.Contains(e.Message, "192.168.") {
 			t.Errorf("alert %d: %+v", i, e)

@@ -22,7 +22,7 @@ A version is `MAJOR.MINOR.PATCH`, tagged `vMAJOR.MINOR.PATCH`. The public interf
 
 ### Added
 
-- Two alerts from the web app, on the channels you already enable (log, desktop, event log, push, webhook): `140` when a user name is locked out after repeated failed sign-ins (once per episode and name) and `141` when an admin account is created, or an account is made an admin, from the Admin tab (with the acting user and client address). See [docs/alerts.md](docs/alerts.md).
+- Two alerts from the web app, on the channels you already enable (log, desktop, event log, push, webhook): `140` when a user name is locked out after repeated failed sign-ins (once per episode and name) and `141` when an account (any role) is created, or an account is made an admin, from the Admin tab (with the acting user and client address). See [docs/alerts.md](docs/alerts.md).
 
 ### Security
 
