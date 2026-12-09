@@ -187,6 +187,23 @@ func newTLSHandler(cfg Config, log *slog.Logger, certs serverCerts, names certNa
 	}), nil
 }
 
+// tlsReadTimeout bounds reading one whole request, body included, so a client that sends slowly
+// cannot hold a connection. Every body is small (a sign-in, a settings document, a WebRTC offer).
+// It does not limit a response: there is deliberately no WriteTimeout, which would cut long clip
+// downloads and video.
+const tlsReadTimeout = 30 * time.Second
+
+func newTLSServer(handler http.Handler, tlsConfig *tls.Config, log *slog.Logger) *http.Server {
+	return &http.Server{
+		Handler:           handler,
+		TLSConfig:         tlsConfig,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       tlsReadTimeout,
+		IdleTimeout:       120 * time.Second,
+		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelDebug),
+	}
+}
+
 // startTLS prepares and binds the LAN listener. With TLSListen empty it returns
 // nils. The returned func serves until the server is shut down.
 func startTLS(cfg Config, log *slog.Logger, opts ...serveOpt) (*http.Server, func() error, error) {
@@ -211,13 +228,7 @@ func startTLS(cfg Config, log *slog.Logger, opts ...serveOpt) (*http.Server, fun
 	if err != nil {
 		return nil, nil, fmt.Errorf("bind %s: %w", cfg.TLSListen, err)
 	}
-	server := &http.Server{
-		Handler:           handler,
-		TLSConfig:         serverTLSConfig(certs),
-		ReadHeaderTimeout: 10 * time.Second,
-		IdleTimeout:       120 * time.Second,
-		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelDebug),
-	}
+	server := newTLSServer(handler, serverTLSConfig(certs), log)
 	info, _ := certs.lan.CAInfo()
 	log.Info("camui listening (HTTPS, login required)", "address", listener.Addr().String(), "certificate", note,
 		"names", len(names.IPs)+len(names.DNS), "caFingerprintSha256", info.Fingerprint)

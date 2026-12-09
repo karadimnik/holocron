@@ -30,6 +30,7 @@ A version is `MAJOR.MINOR.PATCH`, tagged `vMAJOR.MINOR.PATCH`. The public interf
 
 ### Security
 
+- The HTTPS listener now gives a whole request, body included, 30 seconds, so a client that sends slowly cannot hold a connection. Responses are not limited: live view and long downloads are unaffected.
 - A public client that reaches the HTTPS listener while `web.remoteHost` is empty is now refused with 403 (it used to be treated as a LAN client, with admin rights and 30-day sessions); the port forward only works once remote access is configured. A client in the same IPv6 /64 as a global IPv6 address of this PC's own interfaces still counts as home.
 - The sign-in lockout is now kept per user name and network class (home network, tailnet, internet) instead of per name alone, so someone on the internet who knows the owner's name can no longer keep the owner locked out of signing in at home. Failures in one class never lock another; `holocron user unlock` clears every class.
 - `RelayBase` and `RelayApiBase` must now name a loopback address (`127.0.0.1`, `::1`, `localhost`) unless `RelayExternal` is true; `holocron config validate` refuses anything else, because the relay Holocron generates lets anyone who can reach it read every camera without a login.
