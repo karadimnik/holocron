@@ -35,6 +35,7 @@ var editableRules = map[string]string{
 	"alerts.timeoutSeconds":       "number > 0",
 	"alerts.minRepeatSeconds":     "number > 0",
 	"alerts.retryBackoffSeconds":  "a JSON array of numbers > 0; [] = no retries",
+	"alerts.newNetwork":           "true or false; true raises alert 142 when a sign-in session is used from a new address",
 	"alerts.webhook.enabled":      "true or false; needs a url",
 	"alerts.webhook.url":          "https, or http to a loopback or private address",
 	"alerts.webhook.secretName":   "the name of a secret in the store (never the secret)",

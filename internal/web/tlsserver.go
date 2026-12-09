@@ -101,6 +101,7 @@ func newTLSHandler(cfg Config, log *slog.Logger, certs serverCerts, names certNa
 		auth.runner = env.runner
 	}
 	auth.remoteHost = cfg.RemoteHost
+	auth.alertNewNetwork = cfg.AlertNewNetwork
 	if auth.trustedProxy, err = trustedProxyOf(cfg.TrustedProxy); err != nil {
 		return nil, err
 	}

@@ -20,7 +20,7 @@ import (
 func webBase(e *env) web.Config {
 	return web.Config{
 		Listen: e.cfg.Web.Listen, TLSListen: e.cfg.Web.TLSListen, TLSDir: e.cfg.Web.TLSDir, AuthDir: e.cfg.Web.AuthDir,
-		RemoteHost: e.cfg.Web.RemoteHost, TrustedProxy: e.cfg.Web.TrustedProxy,
+		RemoteHost: e.cfg.Web.RemoteHost, TrustedProxy: e.cfg.Web.TrustedProxy, AlertNewNetwork: e.cfg.Alerts.NewNetwork,
 		ArchiveRoot: e.paths.Root, CamerasPath: e.paths.Cameras, ConfigPath: e.paths.Config,
 		LiveSecretDir: e.opts.Platform.Dirs().Auth,
 	}
@@ -68,7 +68,7 @@ func cmdWeb(ctx context.Context, e *env) error {
 	if err := o.Validate(); err != nil {
 		return usageErr("%v", err)
 	}
-	// The web role raises its own alerts (ids 140 and 141), built as the supervisor builds its own.
+	// The web role raises its own alerts (ids 140, 141 and 142), built as the supervisor builds its own.
 	chans, chErrs := alerts.BuildChannels(e.cfg.Alerts, alerts.Deps{Log: e.lg.For("alerts")})
 	for _, ce := range chErrs {
 		e.lg.For("alerts").Warn("alert channel not built: "+ce.Error(), logx.Action("alerts.config"), logx.Result(logx.ResultFail))

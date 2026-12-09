@@ -30,8 +30,9 @@ Settings are the `alerts.*` keys in [configuration.md](configuration.md) (`holoc
 | `130` | Error | supervisor | the relay's control API refused the product's login, so which cameras it is serving cannot be seen; every consumer is kept on the relay. Once per episode; `holocron restart` makes the relay reload the login |
 | `140` | Warning | web | a user name was locked out: its 5th consecutive failed sign-in started the delay. Once per episode and name (a good sign-in, or 24 h without failures, ends the episode); names that do not exist count too. It names the address of the last attempt, never a password |
 | `141` | Warning | web | an account of any role was created, or an account was made an admin, from the Admin tab; names the acting user, the role and the client address. `holocron user` on the command line raises nothing |
+| `142` | Warning | web | off by default; `holocron config set alerts.newNetwork true` turns it on (restart the web app). A sign-in session was used from an address it had not been used from, the moment `auth.log` gets its `event=session result=new-address` line. Names the user, the new address and its network class (`lan`, `tailnet` or `remote`) and the address the session was opened from. At most one per session and network class; the session is never ended or refused, because phones move between the home network and the tailnet all day |
 
-CONFIRMED against: internal/alerts/event.go (ids, levels), internal/host/host.go (100 to 103, `MaxRestarts` 5 per 30 min, 5 s delay), internal/host/auxiliary.go and internal/app/web.go (104), internal/supervise/down.go (110, repeat), internal/prune/state.go (120 to 122), internal/supervise/loop.go (130), internal/web/auth_service.go and internal/web/alerter.go (140, 141).
+CONFIRMED against: internal/alerts/event.go (ids, levels), internal/host/host.go (100 to 103, `MaxRestarts` 5 per 30 min, 5 s delay), internal/host/auxiliary.go and internal/app/web.go (104), internal/supervise/down.go (110, repeat), internal/prune/state.go (120 to 122), internal/supervise/loop.go (130), internal/web/auth_service.go and internal/web/alerter.go (140, 141, 142).
 
 Id 103 comes from the console-close duty of the host: closing the terminal (or logging off) of an attached `holocron up` stops the supervisor, MediaMTX and every `ffmpeg`, records `StopKind` `window-closed` and a `LastWindowClose` timestamp in `status.json`, and raises 103 once. The Windows logon task installed with `--window visible` runs exactly that attached form; `--window hidden` runs `holocron up --detach` with no window at all (internal/autostart/logon.go); the other modes are described in [autostart.md](autostart.md).
 
@@ -42,7 +43,7 @@ Every alert is in the log: `holocron logs --action alert.raise` (supervisor and 
 On Windows the `eventlog` channel writes under the always-registered `Application` source, or under the `IPCCTV` source when that source is registered on the machine. Holocron has no command that registers it (it only checks for it), so the entries normally arrive under `Application`. Reading them back:
 
 ```powershell
-Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 100,101,102,103,104,110,120,121,122,130,140,141 } |
+Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 100,101,102,103,104,110,120,121,122,130,140,141,142 } |
   Select-Object TimeCreated, Id, LevelDisplayName, ProviderName,
     @{ n = 'Text'; e = { if ($_.Message) { $_.Message } else { [string]$_.Properties[0].Value } } } |
   Where-Object { $_.Text -like 'IPCCTV: *' }

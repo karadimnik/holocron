@@ -100,6 +100,28 @@ const (
 type seenAddrs struct {
 	mu sync.Mutex
 	m  map[string]map[string]struct{}
+	// alerted is the network classes of each session that already raised alert 142, so a session
+	// raises at most one per class (3 at most). Bounded like m.
+	alerted map[string]map[string]struct{}
+}
+
+// firstInClass reports whether the session (token hash) is the first to be alerted about class.
+func (s *seenAddrs) firstInClass(hash, class string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.alerted == nil || len(s.alerted) >= maxSeenSessions {
+		s.alerted = map[string]map[string]struct{}{}
+	}
+	set := s.alerted[hash]
+	if set == nil {
+		set = map[string]struct{}{}
+		s.alerted[hash] = set
+	}
+	if _, done := set[class]; done {
+		return false
+	}
+	set[class] = struct{}{}
+	return true
 }
 
 // isNew reports whether the session (token hash) is used from ip for the first time, the address it

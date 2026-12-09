@@ -50,7 +50,7 @@ type Options struct {
 	// Admin serves the Admin tab's configuration, camera login, maintenance and autostart sections
 	// (the holocron web role supplies it; nil: those sections answer 501, users and TLS still work).
 	Admin AdminTools
-	// Alerts receives the sign-in and account alerts (ids 140 and 141); nil: none are raised.
+	// Alerts receives the sign-in and account alerts (ids 140, 141 and 142); nil: none are raised.
 	Alerts Alerter
 	// StopFile, when set, ends Run as soon as the file exists (how the host stops the web role on
 	// every OS; removed by the host).

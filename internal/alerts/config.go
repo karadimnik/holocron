@@ -32,6 +32,10 @@ type Config struct {
 	// (webhook, push). Absent: 1, 5, 30. Empty list: no retries.
 	RetryBackoffSeconds []float64 `json:"retryBackoffSeconds,omitempty"`
 
+	// NewNetwork opts in to alert 142: a login session used from an address it was not used from
+	// before (the web role raises it). Default false; the session stays valid either way.
+	NewNetwork bool `json:"newNetwork,omitempty"`
+
 	Webhook  WebhookConfig  `json:"webhook"`
 	Push     PushConfig     `json:"push"`
 	Desktop  DesktopConfig  `json:"desktop"`

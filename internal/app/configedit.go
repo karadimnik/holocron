@@ -26,7 +26,7 @@ var EditableKeys = []string{
 	"CameraDownAlertMinutes", "CameraDownRepeatHours", "StopTimeoutSeconds",
 	"LiveViewEnabled", "LiveUdpAddress", "LiveAdvertiseHosts", "LiveAdvertiseRemoteHost", "LiveSubStream", "LiveCloseAfterSeconds",
 	"logging.level", "logging.levels.*",
-	"alerts.queueSize", "alerts.timeoutSeconds", "alerts.minRepeatSeconds", "alerts.retryBackoffSeconds",
+	"alerts.queueSize", "alerts.timeoutSeconds", "alerts.minRepeatSeconds", "alerts.retryBackoffSeconds", "alerts.newNetwork",
 	"alerts.webhook.enabled", "alerts.webhook.url", "alerts.webhook.secretName", "alerts.webhook.secretHeader",
 	"alerts.push.enabled", "alerts.push.server", "alerts.push.topic", "alerts.push.tokenName",
 	"alerts.desktop.enabled", "alerts.eventlog.enabled",

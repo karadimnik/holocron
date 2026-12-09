@@ -58,6 +58,7 @@ Types are strict: a JSON string is never accepted for a boolean or a number (Pow
 | alerts.timeoutSeconds | 10 | number > 0 | NEW: one delivery attempt | yes |
 | alerts.minRepeatSeconds | 60 | number > 0 | NEW: dedupe window | yes |
 | alerts.retryBackoffSeconds | `[1, 5, 30]` | array of numbers > 0; `[]` = no retries | NEW: network channel retries | yes |
+| alerts.newNetwork | false | JSON boolean | NEW: true raises alert 142 when a sign-in session is used from a new address (log only otherwise) | yes |
 | alerts.webhook.enabled, .url, .secretName, .secretHeader | false, "", "", `X-Holocron-Secret` | url: https, or http to a loopback/private address (checked whenever set); enabled needs a url; the rest strings | NEW: webhook channel | yes |
 | alerts.push.enabled, .server, .topic, .tokenName | false, `https://ntfy.sh`, "", "" | topic `[A-Za-z0-9_-]{1,64}` required when enabled (checked whenever set); server rule as the webhook url | NEW: ntfy-style push | yes |
 | alerts.desktop.enabled | true | JSON boolean | NEW: desktop notification | yes |
