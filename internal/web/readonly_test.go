@@ -46,6 +46,8 @@ var roRoutes = []roRoute{
 	{"POST", "/api/acknowledge", jsonHdr, `{"key":"x","at":"y"}`, false},
 	// who is online: admin class, read-only, so the admin strip works on a view-only listener
 	{"GET", "/api/admin/sessions", nil, ``, true},
+	// ending one login only takes access away: also allowed there (an admin only)
+	{"POST", "/api/admin/sessions/end", jsonHdr, `{"loginId":"nobody"}`, true},
 	// the Admin tab: never on a view-only listener, not even to read
 	{"GET", "/api/admin/config", nil, ``, false},
 	{"POST", "/api/admin/config/set", jsonHdr, `{"key":"SegmentSeconds","value":"600"}`, false},

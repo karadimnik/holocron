@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 	"sort"
 	"strings"
@@ -166,6 +167,42 @@ func (a *API) handleAdminSessions(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+type endSessionRequest struct {
+	LoginID string `json:"loginId"`
+}
+
+// POST /api/admin/sessions/end {"loginId": "..."}: ends one login session (the id of a Who's online
+// row, or a unique start of it) and the live-view sessions it opened. The user's other sessions
+// stay. Admin only; it is also allowed on a view-only listener, because it only takes access away.
+func (a *API) handleAdminSessionEnd(w http.ResponseWriter, r *http.Request) {
+	var req endSessionRequest
+	if !decodeJSONBody(w, r, &req) {
+		return
+	}
+	req.LoginID = strings.TrimSpace(req.LoginID)
+	setTarget(r, cleanLoggedName(req.LoginID))
+	if a.auth == nil {
+		writeAPIError(w, http.StatusNotFound, "there are no logins here (no HTTPS login listener)")
+		return
+	}
+	id, err := a.auth.sessions.DeleteByLoginID(req.LoginID)
+	switch {
+	case errors.Is(err, errNoSuchLogin):
+		writeAPIError(w, http.StatusNotFound, err.Error())
+		return
+	case errors.Is(err, errAmbiguousLogin):
+		writeAPIError(w, http.StatusConflict, err.Error())
+		return
+	case err != nil:
+		writeAPIError(w, http.StatusInternalServerError, ScrubText(err.Error()))
+		return
+	}
+	for _, session := range a.hub().takeLogin(id) {
+		a.closeUpstream(r.Context(), session)
+	}
+	adminDone(w, "ended login session "+id+" and its live views", nil)
 }
 
 // groupWatching folds the live-view sessions into one row per login and camera, in a stable order:

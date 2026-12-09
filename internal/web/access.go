@@ -88,6 +88,7 @@ var routeAccess = map[string]access{
 	"GET /api/admin/health":          accessAdmin,
 	"POST /api/admin/reload":         accessAdmin,
 	"GET /api/admin/sessions":        accessAdmin, // who is signed in and watching; also read-only allowed (tlsserver.go)
+	"POST /api/admin/sessions/end":   accessAdmin, // ends one login; also read-only allowed (it only takes access away)
 
 	// loopback only (the first-run page): never registered on the LAN listener
 	"GET /setup":           accessAdmin,

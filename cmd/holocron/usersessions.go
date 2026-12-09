@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -32,6 +33,7 @@ type sessionsOut struct {
 // nothing to show, and the output says so (exit 1).
 func cmdUserSessions(ctx context.Context, e *env) error {
 	fs := newFlags(e, "user sessions")
+	end := fs.String("end", "", "end the login session with this id (the id column of --json, or a unique start of it)")
 	pos, err := parseFlags(fs, e.args)
 	if err != nil {
 		return err
@@ -43,6 +45,9 @@ func cmdUserSessions(ctx context.Context, e *env) error {
 		return err
 	}
 	addr := dialable(e.cfg.Web.Listen)
+	if *end != "" {
+		return endSession(ctx, e, addr, *end)
+	}
 	out := sessionsOut{Address: addr}
 	if !e.cfg.Web.Enabled {
 		out.Reason = "the web app is switched off (web.enabled is false), so nobody is signed in or watching"
@@ -61,6 +66,41 @@ func cmdUserSessions(ctx context.Context, e *env) error {
 		return printJSON(e.out, out)
 	}
 	writeSessions(e.out, addr, report)
+	return nil
+}
+
+// endSession is `user sessions --end <loginId>`: POST /api/admin/sessions/end on the loopback
+// listener. The web app ends that login session and its live views; the user's others stay.
+func endSession(ctx context.Context, e *env, addr, loginID string) error {
+	if !e.cfg.Web.Enabled {
+		return failed("the web app is switched off (web.enabled is false), so there is no session to end")
+	}
+	ctx, cancel := context.WithTimeout(ctx, sessionsTimeout)
+	defer cancel()
+	payload, _ := json.Marshal(map[string]string{"loginId": loginID})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+addr+"/api/admin/sessions/end", bytes.NewReader(payload))
+	if err != nil {
+		return failed("web.listen %q is not an address: %v", addr, err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	client := &http.Client{Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true}}
+	resp, err := client.Do(req)
+	if err != nil {
+		return failed("the web app did not answer at %s (is it running? holocron status): %v", addr, err)
+	}
+	defer resp.Body.Close()
+	var answer struct {
+		Message string `json:"message"`
+		Error   string `json:"error"`
+	}
+	_ = json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&answer)
+	if resp.StatusCode != http.StatusOK {
+		if answer.Error == "" {
+			answer.Error = fmt.Sprintf("HTTP %d", resp.StatusCode)
+		}
+		return failed("the web app refused: %s (holocron user sessions lists the ids)", answer.Error)
+	}
+	fmt.Fprintln(e.out, answer.Message)
 	return nil
 }
 
@@ -120,9 +160,9 @@ func writeSessions(w io.Writer, addr string, r *web.SessionsReport) {
 			fmt.Fprintln(w, "  nobody")
 		} else {
 			tw := tabwriter.NewWriter(w, 2, 0, 2, ' ', 0)
-			fmt.Fprintln(tw, "  USER\tROLE\tNOW\tWHERE\tADDRESS\tSIGNED IN\tLAST ACTIVITY")
+			fmt.Fprintln(tw, "  USER\tROLE\tNOW\tWHERE\tADDRESS\tSIGNED IN\tLAST ACTIVITY\tID")
 			for _, s := range r.SignedIn {
-				fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\t%s\t%s\t%s\n", s.User, s.Role, nowText(s), orDash(s.Network), orDash(s.Peer), clock(s.Since), lastActive(r.Now, s))
+				fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", s.User, s.Role, nowText(s), orDash(s.Network), orDash(s.Peer), clock(s.Since), lastActive(r.Now, s), s.LoginID)
 			}
 			tw.Flush()
 		}

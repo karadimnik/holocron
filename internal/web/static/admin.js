@@ -28,7 +28,7 @@
   <div class="panel apanel" id="aOnlinePanel">
     <header><h2>Who is online</h2><span class="muted" id="aOnCount"></span></header>
     <div class="ascroll"><table class="ausers">
-      <thead><tr><th>User</th><th>Role</th><th>Now</th><th>Where</th><th>Signed in from</th><th>Signed in</th><th>Last activity</th></tr></thead>
+      <thead><tr><th>User</th><th>Role</th><th>Now</th><th>Where</th><th>Signed in from</th><th>Signed in</th><th>Last activity</th><th></th></tr></thead>
       <tbody id="aOnSigned"></tbody>
     </table></div>
     <h3 class="ahead">Watching</h3>
@@ -36,6 +36,7 @@
       <thead><tr><th>User</th><th>Camera</th><th>Stream</th><th>Sessions</th><th>Since</th><th>Where</th></tr></thead>
       <tbody id="aOnWatch"></tbody>
     </table></div>
+    <p class="formnote" id="aEndNote"></p>
     <p class="hint" id="aOnNote">Online means a page of that login polled in the last minute. Addresses are kept in memory only. Same list as <code>holocron user sessions</code>, which also prints the bandwidth figures shown in the Dashboard's Who's online section; refreshed every 15 s while this page is visible.</p>
   </div>
 
@@ -653,7 +654,7 @@
   function renderOnline(rep) {
     if (!rep) {
       el("aOnCount").textContent = "";
-      el("aOnSigned").innerHTML = '<tr><td colspan="7">Could not read the list.</td></tr>';
+      el("aOnSigned").innerHTML = '<tr><td colspan="8">Could not read the list.</td></tr>';
       el("aOnWatch").innerHTML = "";
       return;
     }
@@ -663,12 +664,18 @@
       const last = (s.precise ? "" : "~") + span(s.lastActivity, rep.now) + " ago";
       return "<tr><td>" + esc(s.user) + '</td><td data-label="Role">' + esc(s.role) + '</td><td data-label="Now">' + esc(now) + '</td><td data-label="Where">' + esc(where(s.network, s.peer)) +
         '</td><td data-label="Signed in from">' + esc(s.signedFrom ? where(s.signedNet, s.signedFrom) : "-") +
-        '</td><td data-label="Signed in">' + esc(span(s.since, rep.now)) + ' ago</td><td data-label="Last activity">' + esc(last) + "</td></tr>";
+        '</td><td data-label="Signed in">' + esc(span(s.since, rep.now)) + ' ago</td><td data-label="Last activity">' + esc(last) + '</td><td class="abtns"><button class="btn small danger" data-login="' + esc(s.loginId) + '" data-user="' + esc(s.user) + '">End</button></td></tr>';
     });
-    el("aOnSigned").innerHTML = rows.length ? rows.join("") : '<tr><td colspan="7">' + (rep.loginRequired ? "Nobody is signed in." : "No HTTPS login listener, so there are no logins.") + "</td></tr>";
+    el("aOnSigned").innerHTML = rows.length ? rows.join("") : '<tr><td colspan="8">' + (rep.loginRequired ? "Nobody is signed in." : "No HTTPS login listener, so there are no logins.") + "</td></tr>";
     const watch = rep.watching.map((w) => "<tr><td>" + esc(w.user) + '</td><td data-label="Camera">' + esc(w.camera) + '</td><td data-label="Stream">' + esc(w.streams) +
       '</td><td data-label="Sessions">' + w.count + '</td><td data-label="Since">' + esc(span(w.since, rep.now)) + ' ago</td><td data-label="Where">' + esc(where(w.network, w.peer)) + "</td></tr>");
     el("aOnWatch").innerHTML = watch.length ? watch.join("") : '<tr><td colspan="6">Nobody is watching.</td></tr>';
+  }
+
+  // End: closes that one login session (and its live views); the same user's other sessions stay.
+  async function endLogin(button) {
+    const go = await confirmAction({ title: "End this session of " + button.dataset.user + "?", body: "That sign-in and its live views end now; " + button.dataset.user + " can sign in again with the password.", go: "End session" });
+    if (go && (await post("api/admin/sessions/end", { loginId: button.dataset.login }, "aEndNote"))) pollOnline();
   }
 
   function online(rep) {
@@ -748,6 +755,7 @@
   function build() {
     const section = document.querySelector('section[data-tab="admin"]');
     section.innerHTML = TEMPLATE;
+    el("aOnSigned").onclick = (event) => { const b = event.target.closest("button[data-login]"); if (b) endLogin(b); };
     el("aUsers").onclick = (event) => { const b = event.target.closest("button[data-act]"); if (b) userAction(b); };
     el("aAddUser").onsubmit = async (event) => {
       event.preventDefault();

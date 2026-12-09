@@ -233,7 +233,7 @@ Commands (all take `--auth-dir`, default `web.authDir`):
 | `holocron user remove <name> [--force]` | Removes the user and its sessions. |
 | `holocron user list [--json]` | Names, role, creation time; never hashes. |
 | `holocron user unlock <name>` | Lifts a sign-in lockout in a running web app. |
-| `holocron user sessions [--json]` | Who is signed in and who is watching which camera, asked of the running web app ([Who is online](#who-is-online-and-who-is-watching)). |
+| `holocron user sessions [--json] [--end <loginId>]` | Who is signed in and who is watching which camera, asked of the running web app ([Who is online](#who-is-online-and-who-is-watching)). `--end` ends one login session. |
 
 ### Who is online and who is watching
 
@@ -258,11 +258,13 @@ A live-view session whose page went away without closing it (a crashed tab, a ph
 
 **The route.** `GET /api/admin/sessions` (admin class, read-only, also open on a view-only HTTPS listener; a viewer and every remote peer get 403, as for any admin route). It answers `signedIn` (login id, user, role, since, last activity, `precise`, online, state, cameras, peer, network `lan`, `tailnet` or `remote`) and `watching` (one row per login and camera: user, camera, streams, count, earliest start, peer, network `lan`, `tailnet`, `remote` or `local`), both in a stable order (user, then time or camera, then login id). It holds no cookie, no token hash and no password.
 
-**In the page.** Every admin, also on a view-only HTTPS listener, sees a **Who's online** section on the Dashboard (who is online or watching, where from, and how many are signed in but not online) with the bandwidth figures described under [How much video the viewers receive](#how-much-video-the-viewers-receive). The Admin tab, where it is shown, has the full table (user, role, state, where, signed in, last activity) and the watching table. A viewer and a remote peer get no section: the server refuses them the route.
+**In the page.** Every admin, also on a view-only HTTPS listener, sees a **Who's online** section on the Dashboard (who is online or watching, where from, and how many are signed in but not online) with the bandwidth figures described under [How much video the viewers receive](#how-much-video-the-viewers-receive). The Admin tab, where it is shown, has the full table (user, role, state, where, signed in, last activity, and an **End** button) and the watching table. A viewer and a remote peer get no section: the server refuses them the route.
 
 **On the command line.** `holocron user sessions [--json]` prints the same two lists and the bandwidth figures. "Watching" lives in the running web app's memory, so the command asks the app on its loopback listener (`web.listen`, no login there), as `holocron doctor` and `holocron open` do; it opens no credential file and sends none. When the app is not running it says so ("web app: not answering at ...") and exits 1; with `--json` the answer is `{"running": false, "reason": ...}`. If the loopback listener demands a token (`CAMUI_TOKEN`) the command says that it cannot ask.
 
-**Not shown, on purpose.** Device names and the browser's user agent (nothing collects them), ending a session from the list, and history. `auth.log` and the `web.live.create` records remain the history.
+**Ending one session.** The **End** button of a row, or `holocron user sessions --end <loginId>` (the `ID` column, or a unique start of it), ends that one login session and the live views it opened; the same user's other sessions and your own stay (a password change ends all of a user's sessions). `POST /api/admin/sessions/end {"loginId": "..."}` is admin class and is also open on a view-only HTTPS listener, because it only takes access away; an unknown id answers 404 and an id that fits two sessions 409, and ends nothing. It is recorded as the audited action `web.admin.sessions.end`.
+
+**Not shown, on purpose.** Device names and the browser's user agent (nothing collects them), and history. `auth.log` and the `web.live.create` records remain the history.
 
 #### How much video the viewers receive
 

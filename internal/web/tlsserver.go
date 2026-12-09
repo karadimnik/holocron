@@ -299,8 +299,8 @@ func readOnlyAllowed(method, path string) bool {
 		}
 		return true // the embedded page and its assets
 	case http.MethodPost:
-		// Signing in and out is not a change to the recorder.
-		return readOnlyWhep.MatchString(path) || path == "/api/auth/login" || path == "/api/auth/logout"
+		// Signing in and out is not a change to the recorder; ending a login only takes access away.
+		return readOnlyWhep.MatchString(path) || path == "/api/auth/login" || path == "/api/auth/logout" || path == "/api/admin/sessions/end"
 	case http.MethodDelete:
 		return readOnlySession.MatchString(path)
 	}
