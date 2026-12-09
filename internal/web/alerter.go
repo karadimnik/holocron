@@ -17,6 +17,22 @@ func raise(al Alerter, ev alerts.Event) {
 	}
 }
 
+// newNetworkAlert raises id 142 (opt-in, alerts.newNetwork) for a session used from a new address:
+// alert only, the session stays valid. first is false when this session already alerted for the
+// network class, which keeps a moving phone to at most one alert per class.
+func (a *authService) newNetworkAlert(user, from, class string, sess Session, first bool) {
+	if !a.alertNewNetwork || !first {
+		return
+	}
+	opened := "an unknown address"
+	if sess.CreatedFrom != "" {
+		opened = sess.CreatedFrom + " (" + sess.CreatedNet + ")"
+	}
+	raise(a.alerts, alerts.Event{ID: alerts.IDNewNetwork, Severity: alerts.Warning,
+		Title:   "sign-in session used from a new " + class + " address: " + user,
+		Message: fmt.Sprintf("a session of %q, opened from %s, was used from %s (%s network); the session stays valid", user, opened, from, class)})
+}
+
 // accountAlert raises id 141 when the Admin tab created an account (any role) or made one an
 // admin, naming the acting user, the role and the client address.
 func (a *API) accountAlert(r *http.Request, what, name, role string) {

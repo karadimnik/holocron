@@ -51,6 +51,7 @@ const (
 	IDRelayLoginRefused   = 130 // Error: the relay's control API refused the product's login
 	IDSignInLockout       = 140 // Warning: a user name was locked out after repeated failed sign-ins (the web role raises it)
 	IDAccountChanged      = 141 // Warning: an account was created or made an admin from the web app (the web role raises it)
+	IDNewNetwork          = 142 // Warning: a login session was used from a new address or network class (opt-in alerts.newNetwork; the web role raises it)
 	IDTest                = 0   // a TEST event raised by Dispatcher.Test; never used by a producer
 )
 

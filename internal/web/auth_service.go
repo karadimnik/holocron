@@ -50,6 +50,9 @@ type authService struct {
 	runner        *cli.Runner // the mutating routes run as Actions; nil: over log
 	alerts        Alerter     // nil: no alerts
 
+	// alertNewNetwork is alerts.newNetwork: a session used from a new address raises id 142.
+	alertNewNetwork bool
+
 	remoteHost string // web.remoteHost; "" = remote access off (remote.go)
 
 	// trustedProxy is web.trustedProxy: the one peer address whose X-Forwarded-For names the real
@@ -176,6 +179,7 @@ func (a *authService) gate(mux *http.ServeMux, next http.Handler) http.Handler {
 		if ok && a.seen.isNew(sess.TokenHash, from, sess.CreatedFrom) {
 			// Log only: phones move between home Wi-Fi and the tailnet all day, so the session stays valid.
 			a.audit(r, time.Now(), user.Username, user.Username, "session", resultNewAddress)
+			a.newNetworkAlert(user.Username, from, network, sess, a.seen.firstInClass(sess.TokenHash, network))
 		}
 		if ok && remote {
 			user.Role = roleViewer // the remote cap: a viewer whatever the account's role

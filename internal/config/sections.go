@@ -119,6 +119,8 @@ func (d *decoder) alerts(c *Config) {
 				}
 			}
 			a.RetryBackoffSeconds = out
+		case "newnetwork":
+			d.subBool(p, v, &a.NewNetwork)
 		case "webhook":
 			d.webhook(p, v, &a.Webhook)
 		case "push":

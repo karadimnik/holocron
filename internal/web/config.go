@@ -81,6 +81,10 @@ type Config struct {
 	// camui config file, not a flag.
 	TrustedProxy string `json:"-"`
 
+	// AlertNewNetwork is alerts.newNetwork: raise alert 142 when a login session is used from a
+	// new address (the auth.log line is written either way). Only holocron.config.json sets it.
+	AlertNewNetwork bool `json:"-"`
+
 	// TLSDir holds the local CA and the server certificate with their keys.
 	// Default %LOCALAPPDATA%\IPCCTV\tls. Never inside the repository.
 	TLSDir string `json:"tlsDir"`

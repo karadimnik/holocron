@@ -86,3 +86,44 @@ func TestAdminAccountAlert(t *testing.T) {
 		}
 	}
 }
+
+// Alert 142 is opt-in: off, a session used from a new network raises nothing; on, it raises one
+// per network class, never ends the session, and a repeat from the same network raises none.
+func TestNewNetworkAlert(t *testing.T) {
+	run := func(on bool) []alerts.Event {
+		rec := &recordedAlerts{}
+		rig := newTLSRig(t, func(c *Config) { c.RemoteHost = remoteName })
+		rig.auth.alerts = rec
+		rig.auth.alertNewNetwork = on
+		c := sessionCookieOf(rig.loginFrom("192.168.1.50:40000", testUser, testPassword))
+		if c == nil {
+			t.Fatal("no cookie")
+		}
+		for _, peer := range []string{"192.168.1.50:40000", "100.101.102.103:40000", "100.101.102.103:40001", "100.101.102.104:40000", "203.0.113.9:40000"} {
+			host := ""
+			if !strings.HasPrefix(peer, "192.168.") && !strings.HasPrefix(peer, "100.") {
+				host = remoteName
+			}
+			if rec := rig.do(tlsReq{path: "/api/live", host: host, remote: peer, cookie: c.Value}); rec.Code != 200 {
+				t.Fatalf("GET from %s = %d, the session must stay valid", peer, rec.Code)
+			}
+		}
+		return rec.all()
+	}
+	if got := run(false); len(got) != 0 {
+		t.Fatalf("alerts while off: %+v", got)
+	}
+	got := run(true)
+	if len(got) != 2 {
+		t.Fatalf("%d alerts, want 2 (tailnet once, remote once): %+v", len(got), got)
+	}
+	for i, want := range []string{"100.101.102.103", "203.0.113.9"} {
+		e := got[i]
+		if e.ID != alerts.IDNewNetwork || e.Severity != alerts.Warning || !strings.Contains(e.Message, want) || !strings.Contains(e.Message, testUser) || !strings.Contains(e.Message, "192.168.1.50") {
+			t.Errorf("alert %d: %+v", i, e)
+		}
+	}
+	if !strings.Contains(got[0].Message, "tailnet") || !strings.Contains(got[1].Message, "remote") {
+		t.Errorf("network classes missing: %+v", got)
+	}
+}

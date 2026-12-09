@@ -27,6 +27,9 @@ func TestLoggingAlertsSecretsDefaults(t *testing.T) {
 	if a.Push.Enabled || a.Push.Server != "https://ntfy.sh" || a.Push.Topic != "" || a.Push.TokenName != "" {
 		t.Errorf("push %+v", a.Push)
 	}
+	if a.NewNetwork {
+		t.Error("alerts.newNetwork must default to false")
+	}
 	if a.Desktop.Enabled == nil || !*a.Desktop.Enabled || a.EventLog.Enabled == nil || !*a.EventLog.Enabled {
 		t.Errorf("desktop/eventlog %+v %+v", a.Desktop, a.EventLog)
 	}
@@ -91,6 +94,7 @@ func TestAlertsAndSecretsValidation(t *testing.T) {
 		{`{"alerts":{"push":{"enabled":true}}}`, "alerts.push.topic", "1-64"},
 		{`{"alerts":{"push":{"enabled":true,"topic":"bad topic"}}}`, "alerts.push.topic", "1-64"},
 		{`{"alerts":{"push":{"topic":"ok","server":"http://ntfy.example.org"}}}`, "alerts.push.server", "private"},
+		{`{"alerts":{"newNetwork":"yes"}}`, "alerts.newNetwork", "boolean"},
 		{`{"alerts":{"desktop":{"enabled":1}}}`, "alerts.desktop.enabled", "boolean"},
 		{`{"alerts":{"eventlog":true}}`, "alerts.eventlog", "object"},
 		{`{"secrets":{"backend":"vault"}}`, "secrets.backend", "auto, keyring, file, env"},
