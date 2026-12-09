@@ -85,3 +85,43 @@ func (p *presenceMap) get(loginID string) (presenceEntry, bool) {
 
 // active reports whether the login polled within presenceWindow of now.
 func (e presenceEntry) active(now time.Time) bool { return now.Sub(e.last) <= presenceWindow }
+
+// resultNewAddress is the auth.log result of a session used from an address it was not used from before.
+const resultNewAddress = "new-address"
+
+// Bounds of seenAddrs, so a cookie replayed from many addresses cannot grow memory without limit.
+const (
+	maxAddrsPerSession = 8
+	maxSeenSessions    = 1024
+)
+
+// seenAddrs is the client addresses each login session has been used from since the web app
+// started, by token hash. The zero value is ready.
+type seenAddrs struct {
+	mu sync.Mutex
+	m  map[string]map[string]struct{}
+}
+
+// isNew reports whether the session (token hash) is used from ip for the first time, the address it
+// was signed in from (createdFrom, "" if unknown) counting as seen. A session stops being tracked
+// once it holds maxAddrsPerSession addresses, so it logs at most that many lines per run.
+func (s *seenAddrs) isNew(hash, ip, createdFrom string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	set, ok := s.m[hash]
+	if !ok {
+		if s.m == nil || len(s.m) >= maxSeenSessions {
+			s.m = map[string]map[string]struct{}{}
+		}
+		set = map[string]struct{}{}
+		if createdFrom != "" {
+			set[createdFrom] = struct{}{}
+		}
+		s.m[hash] = set
+	}
+	if _, seen := set[ip]; seen || len(set) >= maxAddrsPerSession {
+		return false
+	}
+	set[ip] = struct{}{}
+	return true
+}

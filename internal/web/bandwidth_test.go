@@ -244,6 +244,7 @@ func TestOnlyAdminsReadTheBandwidth(t *testing.T) {
 func TestBandwidthWritesNothingToDisk(t *testing.T) {
 	w := newWhoRig(t)
 	cookie := w.login(t)
+	w.statusWith(t, cookie, lanHost, lanPeer, "") // the first use from this address is logged once (session_origin_test.go)
 	before := dirListing(t, w.cfg.AuthDir)
 	for i := 0; i < 20; i++ {
 		w.clock.advance(5 * time.Second)

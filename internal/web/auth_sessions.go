@@ -40,6 +40,10 @@ type Session struct {
 	CreatedAt time.Time `json:"createdAt"`
 	LastSeen  time.Time `json:"lastSeen"`
 	ExpiresAt time.Time `json:"expiresAt"`
+	// Where the sign-in came from: the client address and its network class (netLAN, netTailnet,
+	// netRemote). Empty in a session written before these fields existed.
+	CreatedFrom string `json:"createdFrom,omitempty"`
+	CreatedNet  string `json:"createdNet,omitempty"`
 }
 
 type sessionsDoc struct {
@@ -104,11 +108,12 @@ func (s *sessionStore) expired(sess Session, now time.Time, lim sessionLimits) b
 
 // Create starts a session for userID and returns its token. Every login gets a new one.
 func (s *sessionStore) Create(userID string) (string, error) {
-	return s.createWithin(userID, lanSession)
+	return s.createWithin(userID, lanSession, "", "")
 }
 
-// createWithin is Create with the lifetime of lim (a remote sign-in's session ends sooner).
-func (s *sessionStore) createWithin(userID string, lim sessionLimits) (string, error) {
+// createWithin is Create with the lifetime of lim (a remote sign-in's session ends sooner) and the
+// address and network class the sign-in came from.
+func (s *sessionStore) createWithin(userID string, lim sessionLimits, from, network string) (string, error) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
 		return "", err
@@ -126,7 +131,7 @@ func (s *sessionStore) createWithin(userID string, lim sessionLimits) (string, e
 	for s.countForLocked(userID) >= maxSessionsPerUser {
 		s.dropOldestLocked(userID)
 	}
-	s.sessions[hashToken(token)] = Session{TokenHash: hashToken(token), UserID: userID, CreatedAt: now, LastSeen: now, ExpiresAt: now.Add(lim.lifetime)}
+	s.sessions[hashToken(token)] = Session{TokenHash: hashToken(token), UserID: userID, CreatedAt: now, LastSeen: now, ExpiresAt: now.Add(lim.lifetime), CreatedFrom: from, CreatedNet: network}
 	if err := s.saveLocked(); err != nil {
 		return "", fmt.Errorf("save sessions: %w", err)
 	}
