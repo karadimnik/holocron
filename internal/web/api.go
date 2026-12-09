@@ -106,6 +106,7 @@ type API struct {
 	launch    *HolocronLaunch
 	settings  SettingsWriter // the Go system's settings writer (nil: PUT /api/cameras and /api/config answer 501 there)
 	admin     AdminTools     // the Admin tab's command-line helpers (nil: those sections answer 501)
+	alerts    Alerter        // nil: no alerts (internal/web/alerter.go)
 	auth      *authService   // the LAN listener's running sign-in service, when there is one
 	usersOnce sync.Once
 	userAdmin *UserAdmin

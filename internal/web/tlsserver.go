@@ -200,6 +200,7 @@ func startTLS(cfg Config, log *slog.Logger, opts ...serveOpt) (*http.Server, fun
 	auth := newServeEnv(opts).auth
 	if auth == nil {
 		auth = newAuthService(cfg.AuthDir, newFileUserStore(cfg.AuthDir, time.Now), log, time.Now, defaultPasswordHasher)
+		auth.alerts = newServeEnv(opts).alerts
 	}
 	handler, err := newTLSHandler(cfg, log, certs, names, auth, opts...)
 	if err != nil {

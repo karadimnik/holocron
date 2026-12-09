@@ -342,6 +342,7 @@ func (a *API) handleAdminUserAdd(w http.ResponseWriter, r *http.Request) {
 		adminFailed(w, err)
 		return
 	}
+	a.accountAlert(r, "created", req.Username, role)
 	adminDone(w, fmt.Sprintf("created user %s (role %s)", req.Username, strings.ToLower(role)), nil)
 }
 
@@ -369,6 +370,7 @@ func (a *API) handleAdminUserRole(w http.ResponseWriter, r *http.Request) {
 	}
 	msg := req.Username + " has that role already; nothing changed"
 	if changed {
+		a.accountAlert(r, "promoted", req.Username, req.Role)
 		msg = req.Username + " is now " + strings.ToLower(req.Role) + "; that user's other sessions were ended"
 	}
 	adminDone(w, msg, map[string]any{"changed": changed})
