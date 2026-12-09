@@ -38,6 +38,7 @@ One page of lookups. First time here: [holocron-quickstart.md](holocron-quicksta
 | make a view-only user / change a role | `holocron user add bob --role viewer`, `holocron user role bob admin` |
 | remove a user / lift a lockout | `holocron user remove bob`, `holocron user unlock bob` |
 | who is signed in / watching now, and how much video they receive (home, tailnet, internet) | `holocron user sessions` (needs the web app running) |
+| end one unwanted session (not all of a user's) | the **End** button in Admin > Who is online, or `holocron user sessions --end <id>` (ids are in `holocron user sessions`) |
 | tell Holocron the reverse proxy (tailscale serve + nginx) so tailnet visitors are told apart from the LAN | `holocron config set web.trustedProxy 127.0.0.2`, then `holocron restart --detach` ([how-to](ui.md#how-to-tailscale-serve-in-front-of-nginx-in-front-of-holocron)) |
 | show the CA to install on a phone / export it | `holocron tls ca` / `holocron tls print --out ca.crt` |
 | show the remote CA (web.remoteHost) to install on a phone, at home only | `holocron tls ca --remote` |

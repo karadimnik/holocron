@@ -512,21 +512,31 @@ func (a *API) handleLiveDelete(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusNotFound, "unknown session")
 		return
 	}
-	if session.upstream != "" {
-		if secret := readLiveSecret(a.liveSettings().secretPath); secret != "" {
-			ctx, cancel := context.WithTimeout(r.Context(), liveDeleteTimeout)
-			defer cancel()
-			if request, err := http.NewRequestWithContext(ctx, http.MethodDelete, session.upstream, nil); err == nil {
-				request.Header.Set("User-Agent", "")
-				request.SetBasicAuth(liveUser, secret)
-				if response, err := hub.client.Do(request); err == nil {
-					_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, liveMaxOfferBytes))
-					response.Body.Close()
-				}
-			}
-		}
-	}
+	a.closeUpstream(r.Context(), session)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// closeUpstream tells the relay to drop the viewing session; best effort.
+func (a *API) closeUpstream(ctx context.Context, session *liveSession) {
+	if session.upstream == "" {
+		return
+	}
+	secret := readLiveSecret(a.liveSettings().secretPath)
+	if secret == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, liveDeleteTimeout)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodDelete, session.upstream, nil)
+	if err != nil {
+		return
+	}
+	request.Header.Set("User-Agent", "")
+	request.SetBasicAuth(liveUser, secret)
+	if response, err := a.hub().client.Do(request); err == nil {
+		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, liveMaxOfferBytes))
+		response.Body.Close()
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -661,6 +671,20 @@ func (h *liveHub) take(id, loginID string, admin bool) *liveSession {
 	}
 	delete(h.sessions, id)
 	return session
+}
+
+// takeLogin removes and returns every session the login loginID opened.
+func (h *liveHub) takeLogin(loginID string) []*liveSession {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out []*liveSession
+	for id, session := range h.sessions {
+		if session.loginID == loginID {
+			out = append(out, session)
+			delete(h.sessions, id)
+		}
+	}
+	return out
 }
 
 // logLiveOnce writes one line per kind of misconfiguration until a session

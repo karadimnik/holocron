@@ -54,7 +54,7 @@ func TestUserSessionsAsksTheRunningWebApp(t *testing.T) {
 	for _, want := range []string{
 		"web app: running at " + strings.TrimPrefix(srv.URL, "http://"),
 		"SIGNED IN (2 sessions)", "WATCHING (2)",
-		"anna", "watching Front Door", "192.168.1.50", "4s ago",
+		"anna", "aaaaaaaa", "watching Front Door", "192.168.1.50", "4s ago",
 		"bob", "viewer", "not online", "~3h00m ago",
 		"main, sub", "this PC (no login)", "local", "Garage",
 	} {
@@ -71,6 +71,36 @@ func TestUserSessionsAsksTheRunningWebApp(t *testing.T) {
 	var got sessionsOut
 	if err := json.Unmarshal([]byte(j), &got); err != nil || code != 0 || !got.Running || got.Report == nil || len(got.Report.SignedIn) != 2 || got.Report.Watching[1].User != "this PC (no login)" {
 		t.Errorf("--json: %v %d %q", err, code, j)
+	}
+}
+
+func TestUserSessionsEndPostsTheLoginID(t *testing.T) {
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		var body struct{ LoginID string }
+		_ = json.NewDecoder(req.Body).Decode(&body)
+		if req.URL.Path != "/api/admin/sessions/end" || req.Method != http.MethodPost || req.Header.Get("Authorization") != "" {
+			w.WriteHeader(http.StatusTeapot)
+			return
+		}
+		got = body.LoginID
+		if got == "unknown1" {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"ok":false,"error":"no such login session"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"ok":true,"message":"ended login session bbbbbbbb and its live views"}`))
+	}))
+	t.Cleanup(srv.Close)
+	r := newRig(t)
+	r.listenOn(strings.TrimPrefix(srv.URL, "http://"), "")
+	out, errw, code := r.run("user", "sessions", "--end", "bbbbbbbb")
+	if code != 0 || got != "bbbbbbbb" || !strings.Contains(out, "ended login session bbbbbbbb") {
+		t.Errorf("--end: %d %q %q (sent %q)", code, out, errw, got)
+	}
+	out, errw, code = r.run("user", "sessions", "--end", "unknown1")
+	if code == 0 || !strings.Contains(out+errw, "no such login session") {
+		t.Errorf("--end of an unknown id: %d %q %q", code, out, errw)
 	}
 }
 

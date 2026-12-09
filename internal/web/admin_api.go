@@ -48,6 +48,7 @@ const (
 	ActionAdminHealth       = "web.admin.health"
 	ActionAdminReload       = "web.admin.reload"
 	ActionAdminSessions     = "web.admin.sessions"
+	ActionAdminSessionEnd   = "web.admin.sessions.end"
 )
 
 // adminActions: name, mutating, audited read.
@@ -64,6 +65,7 @@ var adminActions = []struct {
 	{ActionAdminLogLevels, false, false}, {ActionAdminLogLevel, true, true},
 	{ActionAdminAutostart, false, true}, {ActionAdminAutostartSet, true, true},
 	{ActionAdminReload, true, true},
+	{ActionAdminSessionEnd, true, true},
 	{ActionAdminSessions, false, false}, // read-only and polled by the admin strip: DEBUG records
 	{ActionAdminHealth, false, false},   // read-only and polled: its records stay at DEBUG, out of the audit stream
 }
@@ -163,6 +165,7 @@ func (a *API) adminRoutes(mux *http.ServeMux) {
 	handleAction(mux, a.runner, "GET /api/admin/health", ActionAdminHealth, a.handleAdminHealth)
 	handleAction(mux, a.runner, "POST /api/admin/reload", ActionAdminReload, a.handleAdminReload)
 	handleAction(mux, a.runner, "GET /api/admin/sessions", ActionAdminSessions, a.handleAdminSessions)
+	handleAction(mux, a.runner, "POST /api/admin/sessions/end", ActionAdminSessionEnd, a.handleAdminSessionEnd)
 }
 
 // adminFailed answers an error of a helper with its status and its own words.

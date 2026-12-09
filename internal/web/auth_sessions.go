@@ -5,8 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -205,6 +207,37 @@ func (s *sessionStore) DeleteUserExcept(userID, keepToken string) error {
 		return nil
 	}
 	return s.saveLocked()
+}
+
+// Errors of DeleteByLoginID.
+var (
+	errNoSuchLogin    = errors.New("no such login session")
+	errAmbiguousLogin = errors.New("that id matches more than one login session; give more of it")
+)
+
+// DeleteByLoginID ends the one session whose token hash starts with loginID (the id Who's online
+// shows) and returns its full login id. An unknown or ambiguous prefix ends nothing.
+func (s *sessionStore) DeleteByLoginID(loginID string) (string, error) {
+	if loginID == "" {
+		return "", errNoSuchLogin
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.loadLocked()
+	var found string
+	for hash := range s.sessions {
+		if strings.HasPrefix(hash, loginID) {
+			if found != "" {
+				return "", errAmbiguousLogin
+			}
+			found = hash
+		}
+	}
+	if found == "" {
+		return "", errNoSuchLogin
+	}
+	delete(s.sessions, found)
+	return loginIDOf(found), s.saveLocked()
 }
 
 // List returns the sessions the store holds and has not expired, oldest first. It reads the file

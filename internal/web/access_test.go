@@ -49,6 +49,7 @@ var adminWantAccess = map[string]access{
 	"POST /api/admin/users/role":     accessAdmin,
 	"POST /api/admin/users/remove":   accessAdmin,
 	"POST /api/admin/users/unlock":   accessAdmin,
+	"POST /api/admin/sessions/end":   accessAdmin,
 	"GET /api/admin/camera-login":    accessAdmin,
 	"POST /api/admin/camera-login":   accessAdmin,
 	"GET /api/admin/tls":             accessAdmin,

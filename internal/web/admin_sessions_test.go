@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -269,6 +270,86 @@ func TestSessionsRouteOnAViewOnlyListener(t *testing.T) {
 	}
 	if rec := rig.do(tlsReq{path: "/api/admin/users", cookie: admin}); rec.Code != 403 || !isReadOnlyRefusal(rec.Body.String()) {
 		t.Errorf("the rest of the Admin tab stays refused: %d", rec.Code)
+	}
+}
+
+// An admin ends one login session of another user: that session and its live views end, the same
+// user's other session and the admin's own stay. An unknown or empty id ends nothing; a viewer cannot.
+func TestAdminEndsOneLoginSession(t *testing.T) {
+	w := newWhoRig(t)
+	admin := w.login(t)
+	bob := w.loginAs(t, viewerUser, viewerPassword)
+	bobPhone := w.loginAs(t, viewerUser, viewerPassword)
+	w.openLive(t, bob, lanHost, lanPeer, "Cam%20One", "sub")
+	w.openLive(t, bobPhone, lanHost, lanPeer, "Cam%20One", "sub")
+	end := func(cookie, id string) *httptest.ResponseRecorder {
+		return w.do(tlsReq{method: "POST", path: "/api/admin/sessions/end", remote: lanPeer, cookie: cookie, body: `{"loginId":"` + id + `"}`,
+			headers: map[string]string{"Content-Type": "application/json", "Origin": "https://" + lanHost}})
+	}
+	bobID := loginIDOf(hashToken(bob))
+
+	if rec := end(bob, bobID); !isAdminRefusal(rec) {
+		t.Errorf("a viewer ending a session: %d %s", rec.Code, rec.Body.String())
+	}
+	for _, id := range []string{"", "zzzzzzzz"} {
+		if rec := end(admin, id); rec.Code != 404 {
+			t.Errorf("end %q: %d %s, want 404", id, rec.Code, rec.Body.String())
+		}
+	}
+	if rec := end(admin, bobID); rec.Code != 200 {
+		t.Fatalf("end bob's session: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := w.do(tlsReq{path: "/api/status", remote: lanPeer, cookie: bob}); rec.Code != 401 {
+		t.Errorf("the ended session still works: %d", rec.Code)
+	}
+	if rec := w.do(tlsReq{path: "/api/status", remote: lanPeer, cookie: bobPhone}); rec.Code != 200 {
+		t.Errorf("bob's other session was ended too: %d", rec.Code)
+	}
+	if rec := w.do(tlsReq{path: "/api/status", remote: lanPeer, cookie: admin}); rec.Code != 200 {
+		t.Errorf("the admin's own session was ended: %d", rec.Code)
+	}
+	open := w.hub.open()
+	if len(open) != 1 || open[0].loginID != loginIDOf(hashToken(bobPhone)) {
+		t.Errorf("live views after the end: %+v, want only the other session's", open)
+	}
+	if rec := end(admin, bobID); rec.Code != 404 {
+		t.Errorf("ending it twice: %d, want 404", rec.Code)
+	}
+}
+
+// A prefix that fits two sessions ends neither.
+func TestEndingAnAmbiguousLoginIDRefuses(t *testing.T) {
+	s, _, _ := newTestSessions(t)
+	for i := 0; i < maxSessionsPerUser; i++ { // 20 hashes, 16 hex digits: two share a first character
+		if _, err := s.Create("user-1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := len(s.List())
+	counts := map[string]int{}
+	for _, sess := range s.List() {
+		counts[sess.TokenHash[:1]]++
+	}
+	tried := false
+	for prefix, n := range counts {
+		if n < 2 {
+			continue
+		}
+		tried = true
+		if _, err := s.DeleteByLoginID(prefix); err != errAmbiguousLogin {
+			t.Fatalf("prefix %q fits %d sessions: %v, want errAmbiguousLogin", prefix, n, err)
+		}
+		break
+	}
+	if !tried {
+		t.Fatal("no two sessions share a first character")
+	}
+	if len(s.List()) != before {
+		t.Error("an ambiguous prefix ended a session")
+	}
+	full := s.List()[0].TokenHash
+	if id, err := s.DeleteByLoginID(full); err != nil || id != loginIDOf(full) || len(s.List()) != before-1 {
+		t.Errorf("the full hash: %q %v, %d left", id, err, len(s.List()))
 	}
 }
 
