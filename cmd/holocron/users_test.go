@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 const goodPassword = "correct horse battery staple"
@@ -70,6 +71,22 @@ func TestUserAddListPasswdRemove(t *testing.T) {
 	out, _, code = r.run("user", "list")
 	if code != 0 || !strings.Contains(out, "alice") || !strings.Contains(out, "admin") || strings.Contains(out, "pbkdf2") {
 		t.Errorf("list: %d %q", code, out)
+	}
+	if !strings.Contains(out, "LAST SIGN-IN") || !strings.Contains(out, "never") {
+		t.Errorf("list without a sign-in: %q", out)
+	}
+	at := time.Date(2026, 12, 1, 8, 30, 0, 0, time.UTC)
+	stored, _ := os.ReadFile(filepath.Join(r.authDir(), "users.json"))
+	var doc struct{ Users []struct{ ID string } }
+	if err := json.Unmarshal(stored, &doc); err != nil || len(doc.Users) != 1 {
+		t.Fatalf("users.json: %v", err)
+	}
+	signIns, _ := json.Marshal(map[string]any{"version": 1, "last": map[string]time.Time{doc.Users[0].ID: at}})
+	if err := os.WriteFile(filepath.Join(r.authDir(), "signins.json"), signIns, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, _, _ := r.run("user", "list"); !strings.Contains(out, at.Local().Format(time.RFC3339)) || strings.Contains(out, "never") {
+		t.Errorf("list after a sign-in: %q", out)
 	}
 	out, _, code = r.run("--json", "user", "list")
 	var users []map[string]any

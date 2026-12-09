@@ -22,6 +22,7 @@ A version is `MAJOR.MINOR.PATCH`, tagged `vMAJOR.MINOR.PATCH`. The public interf
 
 ### Added
 
+- A **last sign-in** column in `holocron user list` and the Admin users table (`never` when none is recorded; `lastSignIn` in `user list --json` and `GET /api/admin/users`). Sign-ins are recorded from this version on.
 - Two alerts from the web app, on the channels you already enable (log, desktop, event log, push, webhook): `140` when a user name is locked out after repeated failed sign-ins (once per episode and name) and `141` when an account (any role) is created, or an account is made an admin, from the Admin tab (with the acting user and client address). See [docs/alerts.md](docs/alerts.md).
 - Opt-in alert `142`: set `alerts.newNetwork` to `true` (default `false`) and a sign-in session used from a new address raises it on your alert channels, naming the user, the new address and its network class and where the session was opened; at most one per session and network class. The session is never ended and the `auth.log` line is written either way. See [docs/alerts.md](docs/alerts.md).
 - End one login session without touching the user's others: an **End** button in Admin > Who is online, `holocron user sessions --end <loginId>` and `POST /api/admin/sessions/end`. The session and the live views it opened end at once. It is admin only and is also allowed on the default view-only HTTPS listener, because it only takes access away. `holocron user sessions` now prints an `ID` column.

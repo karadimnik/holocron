@@ -65,7 +65,8 @@ Both are changed in `holocron.config.json` and applied with `holocron restart --
 - **The LAN listener will not start with no user.** With `web.tlsListen` set and no user the web app refuses to start (`ValidateTLSUsers`). Create the user first, then set `web.tlsListen`.
 - **Sign-in page** (HTTPS listener): **Username**, **Password**, **Sign in**. Without a session, a browser page request is redirected (303) to `/login?next=<path>` (the target is kept only if it is a same-origin path); an API call gets 401 `{"error":"authentication required"}`. After sign-in the header shows the user name and **Sign out**. White space around the user name (a phone keyboard often appends a space after a suggested word) is ignored by the sign-in, setup and Admin forms, in the lookup, the per-name lockout and `auth.log` alike (`formUsername`, `auth_store.go`); the password is taken exactly as typed.
 - **Sessions.** Cookie `camui_session` (`Secure; HttpOnly; SameSite=Strict; Path=/`), 30 days. A session ends after 7 days without use or 30 days after sign-in, at **Sign out**, and when that user's password is changed or the user is removed. The server keeps only the SHA-256 of the token, in `sessions.json` (`internal/web/auth_sessions.go`, `auth_service.go`). Passwords are stored as PBKDF2-HMAC-SHA256 with 600,000 iterations and a random salt (`auth_password.go`).
-- **Files.** `users.json`, `sessions.json` and `auth.log` live in `web.authDir`; empty means `%LOCALAPPDATA%\IPCCTV\camui\auth` on Windows, otherwise the user cache folder `IPCCTV/camui/auth` (`internal/web/config.go`, `defaultAuthDir`). Never put them in the repository.
+- **Last sign-in.** Each successful sign-in is noted per account in `signins.json`, apart from `users.json`. An account that signed in only before Holocron recorded it shows `never`.
+- **Files.** `users.json`, `sessions.json`, `signins.json` and `auth.log` live in `web.authDir`; empty means `%LOCALAPPDATA%\IPCCTV\camui\auth` on Windows, otherwise the user cache folder `IPCCTV/camui/auth` (`internal/web/config.go`, `defaultAuthDir`). Never put them in the repository.
 
 ### Lockout and `user unlock`
 
@@ -231,7 +232,7 @@ Commands (all take `--auth-dir`, default `web.authDir`):
 | `holocron user passwd <name>` | New password from standard input; ends that user's sessions. |
 | `holocron user role <name> admin\|viewer` | Changes the role; ends that user's sessions; the last admin cannot be demoted. |
 | `holocron user remove <name> [--force]` | Removes the user and its sessions. |
-| `holocron user list [--json]` | Names, role, creation time; never hashes. |
+| `holocron user list [--json]` | Names, role, creation time and last sign-in on the HTTPS listener (`never` when none is recorded; `lastSignIn` is left out of the JSON); never hashes. The Admin users table shows the same. |
 | `holocron user unlock <name>` | Lifts a sign-in lockout in a running web app. |
 | `holocron user sessions [--json] [--end <loginId>]` | Who is signed in and who is watching which camera, asked of the running web app ([Who is online](#who-is-online-and-who-is-watching)). `--end` ends one login session. |
 

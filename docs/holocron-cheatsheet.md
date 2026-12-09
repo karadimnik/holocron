@@ -85,7 +85,7 @@ Windows paths are shown. On Linux and macOS the configuration folder is as in th
 | logs | `<root>\_logs\holocron.log` (+ `.1`), `audit.log` | every role and command |
 | recordings, the spool (the open segment and the newest closed one) | `<root>\<Camera_Name>\<Camera_Name>_YYYYMMDD_HHMMSS+hhmm.mkv` (`+hhmm` is the local UTC offset, for example `+0300`) | ffmpeg, 15-minute segments (default `SegmentSeconds` 900) |
 | recordings, filed days (the local date in the file name; never write here by hand) | `<root>\<Camera_Name>\YYYY-MM-DD\<Camera_Name>_YYYYMMDD_HHMMSS+hhmm.mkv` | the mover (`MoveToDayFolders`), `archive migrate`; undone by `archive flatten` |
-| web users, sessions, relay and live secrets | `%LOCALAPPDATA%\IPCCTV\camui\auth` (`users.json`, `sessions.json`, `relay_api_secret.txt`, `live_view_secret.txt`) | web role, supervisor; never open or copy them |
+| web users, sessions, relay and live secrets | `%LOCALAPPDATA%\IPCCTV\camui\auth` (`users.json`, `sessions.json`, `signins.json`, `relay_api_secret.txt`, `live_view_secret.txt`) | web role, supervisor; never open or copy them |
 | local CA and server certificate | `%LOCALAPPDATA%\IPCCTV\tls` (`ca.crt`, `ca.key`, `leaf.crt`, `leaf.key`; with web.remoteHost also `ca-remote.crt`, `ca-remote.key`, `leaf-remote.crt`, `leaf-remote.key`) | `tls ca`, `tls ca --remote`, first HTTPS start |
 | camera login | Windows Credential Manager (`holocron/camera.user`, `holocron/camera.password`); file backend: `secrets.enc` + `secrets.key` in the auth folder | `secret set`, `secret import` |
 | relay and live MediaMTX config | `RestreamerConfigPath`, `LiveConfigPath` (default `C:\mediamtx\mediamtx.yml`, `mediamtx-live.yml`) | the supervisor generates them |

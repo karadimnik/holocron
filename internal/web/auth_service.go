@@ -40,6 +40,7 @@ type authService struct {
 	dir           string
 	users         UserStore
 	sessions      *sessionStore
+	signIns       *signInStore
 	limiter       *ipLimiter
 	remoteLimiter *ipLimiter // the stricter bucket of remote peers (remote.go)
 	lock          *lockout
@@ -72,6 +73,7 @@ func newAuthService(dir string, users UserStore, log *slog.Logger, now func() ti
 		dir:           dir,
 		users:         users,
 		sessions:      newSessionStore(dir, now),
+		signIns:       newSignInStore(dir),
 		limiter:       newIPLimiter(loginRatePerMinute, loginBurst, maxIPEntries, now),
 		remoteLimiter: newIPLimiter(remoteLoginRatePerMinute, remoteLoginBurst, maxIPEntries, now),
 		lock:          newLockout(users, now),
@@ -442,6 +444,9 @@ func (a *authService) handleLogin(w http.ResponseWriter, r *http.Request) {
 		a.storeFailed("auth.login", user.Username, started, err)
 		writeAPIError(w, http.StatusInternalServerError, "sign-in is unavailable")
 		return
+	}
+	if err := a.signIns.record(user.ID, a.now()); err != nil {
+		a.storeFailed("auth.signin_record", user.Username, started, err) // the sign-in stands
 	}
 	a.audit(r, started, "anonymous", user.Username, "login", "ok")
 	a.setSessionCookie(w, token, int(lim.lifetime.Seconds()))
