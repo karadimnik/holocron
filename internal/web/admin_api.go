@@ -286,7 +286,12 @@ func (a *API) users(r *http.Request) *UserAdmin {
 		}
 		a.userAdmin.web = true
 	})
-	u := a.userAdmin
+	c := *a.userAdmin
+	u := &c
+	u.ip = peerAddr(r)
+	if a.auth != nil {
+		u.ip, _ = a.auth.clientIP(r)
+	}
 	if _, signedIn := userFrom(r); signedIn {
 		if c, err := r.Cookie(sessionCookie); err == nil {
 			return u.sparing(c.Value)

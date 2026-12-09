@@ -586,3 +586,31 @@ func TestAdminReloadIsAuditedAndAdminOnly(t *testing.T) {
 		t.Errorf("audit stream: result %v, denied %v\n%s", result, denied, strings.Join(a.logs.audit.Lines(), "\n"))
 	}
 }
+
+// Account changes made in the web page are written to auth.log with the client's address and a
+// distinct event, not as "ip=local" like a command-line change.
+func TestAdminAccountChangesAreLoggedWithTheClientAddress(t *testing.T) {
+	a := newAdminRig(t)
+	post := func(path, body string) {
+		t.Helper()
+		q := tlsReq{method: "POST", path: path, cookie: a.cookie, remote: "192.168.1.77:50000", body: body,
+			headers: map[string]string{"Content-Type": "application/json", "Origin": "https://" + lanHost}}
+		if rec := a.do(q); rec.Code != 200 {
+			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body.String())
+		}
+	}
+	post("/api/admin/users/add", `{"username":"bob","password":"`+viewerPassword+`","role":"viewer"}`)
+	post("/api/admin/users/password", `{"username":"bob","password":"another long password"}`)
+	post("/api/admin/users/role", `{"username":"bob","role":"admin"}`)
+	post("/api/admin/users/remove", `{"username":"bob"}`)
+	text := string(mustRead(t, filepath.Join(a.cfg.AuthDir, "auth.log")))
+	for _, ev := range []string{"user-add", "password", "role-admin", "remove"} {
+		want := "ip=192.168.1.77 event=" + ev + " result=ok user=\"bob\""
+		if !strings.Contains(text, want) {
+			t.Errorf("auth.log lacks %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "ip=local") {
+		t.Errorf("a web change was logged as local:\n%s", text)
+	}
+}

@@ -62,12 +62,13 @@ func (e inputError) Error() string { return e.msg }
 // SetPassword creates the user (role admin) or changes the password of an existing
 // one, and ends every session of that user. created is true for a new user.
 func (a *authService) SetPassword(actor, username, password string) (created bool, err error) {
-	return a.savePassword(actor, username, password, roleAdmin, "")
+	return a.savePassword(actor, "local", username, password, roleAdmin, "")
 }
 
 // savePassword is SetPassword with the role a new user gets and the session to spare (keepToken,
-// "" for none); an existing user keeps its role.
-func (a *authService) savePassword(actor, username, password, newRole, keepToken string) (created bool, err error) {
+// "" for none); an existing user keeps its role. ip is the address written to auth.log: "local" for
+// the command line, the client's address for the web page.
+func (a *authService) savePassword(actor, ip, username, password, newRole, keepToken string) (created bool, err error) {
 	started := time.Now()
 	fail := func(level slog.Level, err error) (bool, error) {
 		emit(a.log, level, "user.set_password", actor, username, "fail", started, "error", err.Error())
@@ -98,7 +99,11 @@ func (a *authService) savePassword(actor, username, password, newRole, keepToken
 	if err := a.sessions.DeleteUserExcept(user.ID, keepToken); err != nil {
 		return fail(slog.LevelError, fmt.Errorf("the password was saved but its sessions could not be ended: %w", err))
 	}
-	_ = a.authLog.record("local", user.Username, "set-password", "ok")
+	event := "password"
+	if !existing {
+		event = "user-add"
+	}
+	_ = a.authLog.record(ip, user.Username, event, "ok")
 	emit(a.log, slog.LevelInfo, "user.set_password", actor, user.Username, "ok", started, "created", !existing, "role", user.Role)
 	return !existing, nil
 }

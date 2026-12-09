@@ -57,6 +57,7 @@ type UserAdmin struct {
 	// be removed (from the command line the very last user may go, as before roles).
 	live, web bool
 	keep      string // the session token spared when a user's sessions end (the page's own)
+	ip        string // the client address written to auth.log; "" for the command line ("local")
 }
 
 // adminMu serialises the last-admin checks with the writes that depend on them.
@@ -88,6 +89,14 @@ func (u *UserAdmin) sparing(token string) *UserAdmin {
 	return &c
 }
 
+// from is the address auth.log records for a change: the web client's, or "local".
+func (u *UserAdmin) from() string {
+	if u.ip == "" {
+		return "local"
+	}
+	return u.ip
+}
+
 func parseRole(role string) (string, error) {
 	r := strings.ToLower(strings.TrimSpace(role))
 	if !validRole(r) {
@@ -114,7 +123,7 @@ func (u *UserAdmin) AddRole(actor, name, password, role string) error {
 			return ErrUserExists
 		}
 	}
-	_, err = u.svc.savePassword(actor, name, password, role, "")
+	_, err = u.svc.savePassword(actor, u.from(), name, password, role, "")
 	return err
 }
 
@@ -128,7 +137,7 @@ func (u *UserAdmin) SetPassword(actor, name, password string) error {
 			return ErrNoSuchUser
 		}
 	}
-	_, err := u.svc.savePassword(actor, name, password, roleAdmin, u.keep)
+	_, err := u.svc.savePassword(actor, u.from(), name, password, roleAdmin, u.keep)
 	return err
 }
 
@@ -181,7 +190,7 @@ func (u *UserAdmin) SetRole(actor, name, role string) (changed bool, err error) 
 	if err := u.svc.sessions.DeleteUserExcept(user.ID, u.keep); err != nil {
 		return fail(slog.LevelError, fmt.Errorf("the role was saved but the user's sessions could not be ended: %w", err))
 	}
-	_ = u.svc.authLog.record("local", user.Username, "role-"+role, "ok")
+	_ = u.svc.authLog.record(u.from(), user.Username, "role-"+role, "ok")
 	emit(u.svc.log, slog.LevelInfo, "user.role", actor, user.Username, "ok", started, "role", role)
 	return true, nil
 }
@@ -216,7 +225,7 @@ func (u *UserAdmin) Remove(actor, name string) error {
 	if err := u.svc.sessions.DeleteUser(user.ID); err != nil {
 		return fail(slog.LevelError, fmt.Errorf("the user was removed but its sessions could not be ended: %w", err))
 	}
-	_ = u.svc.authLog.record("local", user.Username, "remove", "ok")
+	_ = u.svc.authLog.record(u.from(), user.Username, "remove", "ok")
 	emit(u.svc.log, slog.LevelInfo, "user.remove", actor, user.Username, "ok", started)
 	return nil
 }
