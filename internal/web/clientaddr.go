@@ -128,18 +128,10 @@ func lastForwarded(lines []string) (string, bool) {
 	return addr.Unmap().String(), true
 }
 
-// netClass is the class of the client of r: netTailnet, netRemote or netLAN.
-//
-// A tailnet address is its own class from any source. A public address is remote only when remote
-// access is on (web.remoteHost) or when it came from a trusted proxy: a public peer that connects
-// directly with remote access off is classified as it always was (nothing routes one there), but a
-// public client behind the proxy is never granted LAN rights: with remote access off, the gate
-// refuses it outright (authService.gate).
+// netClass is the class of the client of r: netTailnet, netRemote or netLAN. A public address is
+// remote whatever the route it took; with remote access off (web.remoteHost empty) the gate refuses
+// it outright (authService.gate), so a public client is never granted LAN rights.
 func (a *authService) netClass(r *http.Request) string {
-	ip, viaProxy := a.clientIP(r)
-	class := addrClass(ip)
-	if class == netRemote && a.remoteHost == "" && !viaProxy {
-		return netLAN
-	}
-	return class
+	ip, _ := a.clientIP(r)
+	return addrClass(ip)
 }

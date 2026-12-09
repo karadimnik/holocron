@@ -157,8 +157,8 @@ func TestRemoteAdminIsCappedToViewer(t *testing.T) {
 
 	off := newTLSRig(t, readWrite)
 	offCookie := off.login(t)
-	if rec := off.do(tlsReq{path: "/api/admin/users", remote: publicPeer, cookie: offCookie}); rec.Code != 200 {
-		t.Errorf("RemoteHost off, public peer: %d (today's behaviour is 200)", rec.Code)
+	if rec := off.do(tlsReq{path: "/api/admin/users", remote: publicPeer, cookie: offCookie}); rec.Code != 403 {
+		t.Errorf("RemoteHost off, public peer: %d, want 403", rec.Code)
 	}
 }
 
@@ -299,5 +299,18 @@ func TestRemoteResponseHeaders(t *testing.T) {
 	}
 	if h := rig.do(tlsReq{path: "/login", remote: lanPeer}).Header(); h.Get("Strict-Transport-Security") != "" {
 		t.Errorf("LAN answer carries HSTS: %v", h)
+	}
+}
+
+// With remote access off (web.remoteHost empty) a public peer is refused, on the login route too:
+// it never gets the LAN rules (admin role, 30-day sessions, the LAN throttle).
+func TestPublicPeerRefusedWhenRemoteAccessIsOff(t *testing.T) {
+	rig := newTLSRig(t, nil)
+	rec := rig.do(tlsReq{method: "POST", path: "/api/auth/login", remote: publicPeer, headers: jsonHdr, body: loginBody(testUser, testPassword)})
+	if rec.Code != http.StatusForbidden || len(rec.Result().Cookies()) != 0 {
+		t.Errorf("public login, remote access off: %d %s, want 403 and no cookie", rec.Code, rec.Body.String())
+	}
+	if rec := rig.do(tlsReq{path: "/api/auth/me", remote: publicPeer}); rec.Code != http.StatusForbidden {
+		t.Errorf("public request, remote access off: %d, want 403", rec.Code)
 	}
 }

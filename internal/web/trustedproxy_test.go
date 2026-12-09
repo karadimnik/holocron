@@ -132,15 +132,15 @@ func TestForwardedForFromTheTrustedProxy(t *testing.T) {
 	}
 }
 
-// A public client behind the proxy is remote even with remote access off, so it never gets LAN
-// rights; a public peer that connects directly with remote access off is classified as it always was.
+// A public client, behind the proxy or direct, is remote even with remote access off, so it never
+// gets LAN rights.
 func TestPublicClientBehindTheProxyIsNeverLAN(t *testing.T) {
 	r := reqFrom(proxyPeer, "203.0.113.7")
 	if got := proxyAuth(t, proxyAddr, "").netClass(r); got != netRemote {
 		t.Errorf("behind the proxy, remote access off: %q, want remote", got)
 	}
-	if got := proxyAuth(t, "", "").netClass(reqFrom(publicPeer)); got != netLAN {
-		t.Errorf("direct public peer, remote access off: %q, want lan (unchanged behaviour)", got)
+	if got := proxyAuth(t, "", "").netClass(reqFrom(publicPeer)); got != netRemote {
+		t.Errorf("direct public peer, remote access off: %q, want remote", got)
 	}
 }
 

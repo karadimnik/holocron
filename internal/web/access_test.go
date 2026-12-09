@@ -352,6 +352,7 @@ func TestEveryRouteHasAnAccessClass(t *testing.T) {
 	mux.HandleFunc("GET /api/brand-new", func(w http.ResponseWriter, r *http.Request) { reached = true })
 	h := rig.auth.gate(mux, mux)
 	req := httptest.NewRequest("GET", "https://"+lanHost+"/api/brand-new", nil)
+	req.RemoteAddr = lanPeer
 	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: cookie})
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -359,6 +360,7 @@ func TestEveryRouteHasAnAccessClass(t *testing.T) {
 		t.Errorf("an unclassified route: %d reached=%v", rec.Code, reached)
 	}
 	req = httptest.NewRequest("GET", "https://"+lanHost+"/api/brand-new", nil)
+	req.RemoteAddr = lanPeer
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != 401 || reached {
