@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"math"
+	"net"
 	"os"
 	"regexp"
 	"sort"
@@ -545,11 +546,34 @@ func (d *decoder) crossChecks(c *Config) {
 	}
 	for _, k := range []string{"RelayBase", "RelayApiBase"} {
 		if v := c.value(k); strings.TrimSpace(v) != "" {
-			if _, err := HostPort(v); err != nil {
+			hp, err := HostPort(v)
+			if err != nil {
 				d.problem(k, "%v", err)
+			} else if !c.RelayExternal && !loopbackHost(hp) {
+				d.problem(k, "'%s' is not a loopback address: the generated relay config lets anyone who can reach it read every camera without a login. Use 127.0.0.1, or set RelayExternal true for a relay you run yourself", v)
 			}
 		}
 	}
+}
+
+// loopbackHost reports whether a host:port names this PC only (localhost or a loopback IP).
+func loopbackHost(hostPort string) bool {
+	h := hostPort
+	if i := strings.IndexAny(h, "/?#"); i >= 0 {
+		h = h[:i]
+	}
+	if i := strings.LastIndex(h, "@"); i >= 0 {
+		h = h[i+1:]
+	}
+	if sh, _, err := net.SplitHostPort(h); err == nil {
+		h = sh
+	}
+	h = strings.Trim(h, "[]")
+	if strings.EqualFold(h, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
 }
 
 func (d *decoder) hasProblemUnder(prefix string) bool {

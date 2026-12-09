@@ -20,6 +20,10 @@ A version is `MAJOR.MINOR.PATCH`, tagged `vMAJOR.MINOR.PATCH`. The public interf
 
 ## [Unreleased]
 
+### Security
+
+- `RelayBase` and `RelayApiBase` must now name a loopback address (`127.0.0.1`, `::1`, `localhost`) unless `RelayExternal` is true; `holocron config validate` refuses anything else, because the relay Holocron generates lets anyone who can reach it read every camera without a login.
+
 ## [1.8.0] - 2026-11-06
 
 Holocron can now tell tailnet visitors from the home network when it sits behind a reverse proxy such as nginx with `tailscale serve`. The new setting is **off by default**, so nothing changes until you turn it on.

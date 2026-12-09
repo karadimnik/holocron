@@ -230,6 +230,8 @@ func TestValidationClasses(t *testing.T) {
 		{"backoff inverted", `{"BackoffStartSeconds":30,"BackoffMaxSeconds":10}`, "BackoffMaxSeconds", "less than BackoffStartSeconds"},
 		{"transport typo", `{"RtspTransport":"tpc"}`, "RtspTransport", "one of tcp"},
 		{"relay url without host", `{"RelayBase":"rtsp://"}`, "RelayBase", "no host:port"},
+		{"relay base on every interface", `{"RelayBase":"rtsp://0.0.0.0:8554","RelayApiBase":"http://0.0.0.0:9997"}`, "RelayBase", "not a loopback address"},
+		{"relay api on a LAN address", `{"RelayApiBase":"http://192.168.1.50:9997"}`, "RelayApiBase", "not a loopback address"},
 		{"external relay with the default own relay", `{"RelayExternal":true}`, "RelayExternal", "needs RestreamerEnabled false"},
 		{"external relay with an own relay", `{"RelayExternal":true,"RestreamerEnabled":true}`, "RelayExternal", "needs RestreamerEnabled false"},
 		{"external relay as string", `{"RelayExternal":"true","RestreamerEnabled":false}`, "RelayExternal", "JSON boolean"},
