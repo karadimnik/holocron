@@ -41,7 +41,7 @@ func TestSetPasswordCreatesAndUpdates(t *testing.T) {
 	}
 	// The log notes it and never the password; the files are owner-only.
 	logText := string(mustRead(t, filepath.Join(cfg.AuthDir, "auth.log")))
-	if !strings.Contains(logText, "event=set-password result=ok") || strings.Contains(logText, "password here") {
+	if !strings.Contains(logText, "event=user-add result=ok") || strings.Contains(logText, "password here") {
 		t.Errorf("auth.log: %q", logText)
 	}
 	assertOwnerOnly(t, filepath.Join(cfg.AuthDir, "users.json"), false)
