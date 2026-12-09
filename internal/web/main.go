@@ -50,6 +50,8 @@ type Options struct {
 	// Admin serves the Admin tab's configuration, camera login, maintenance and autostart sections
 	// (the holocron web role supplies it; nil: those sections answer 501, users and TLS still work).
 	Admin AdminTools
+	// Alerts receives the sign-in and account alerts (ids 140 and 141); nil: none are raised.
+	Alerts Alerter
 	// StopFile, when set, ends Run as soon as the file exists (how the host stops the web role on
 	// every OS; removed by the host).
 	StopFile string
@@ -233,7 +235,7 @@ func Run(ctx context.Context, o Options) error {
 	}
 	cfg := o.Config
 	var log *slog.Logger
-	opts := []serveOpt{withController(o.Controller), withLaunch(o.Launch), withSettings(o.Settings), withAdmin(o.Admin), withLive(newLiveHub())}
+	opts := []serveOpt{withController(o.Controller), withLaunch(o.Launch), withSettings(o.Settings), withAdmin(o.Admin), withLive(newLiveHub()), withAlerts(o.Alerts)}
 	if o.Logs != nil {
 		log = o.Logs.For("web")
 		opts = append(opts, withLogs(o.Logs), withRequestLevel(slog.LevelDebug))
@@ -243,7 +245,9 @@ func Run(ctx context.Context, o Options) error {
 	if cfg.TLSListen != "" {
 		// One sign-in service for both listeners: the Admin tab on either sees the LAN listener's
 		// lockouts and changes users through the very store its session gate reads.
-		opts = append(opts, withAuth(newAuthService(cfg.AuthDir, newFileUserStore(cfg.AuthDir, time.Now), log, time.Now, defaultPasswordHasher)))
+		auth := newAuthService(cfg.AuthDir, newFileUserStore(cfg.AuthDir, time.Now), log, time.Now, defaultPasswordHasher)
+		auth.alerts = o.Alerts
+		opts = append(opts, withAuth(auth))
 	}
 	handler, err := newHandler(cfg, log, opts...)
 	if err != nil {

@@ -20,6 +20,10 @@ A version is `MAJOR.MINOR.PATCH`, tagged `vMAJOR.MINOR.PATCH`. The public interf
 
 ## [Unreleased]
 
+### Added
+
+- Two alerts from the web app, on the channels you already enable (log, desktop, event log, push, webhook): `140` when a user name is locked out after repeated failed sign-ins (once per episode and name) and `141` when an admin account is created, or an account is made an admin, from the Admin tab (with the acting user and client address). See [docs/alerts.md](docs/alerts.md).
+
 ### Security
 
 - `RelayBase` and `RelayApiBase` must now name a loopback address (`127.0.0.1`, `::1`, `localhost`) unless `RelayExternal` is true; `holocron config validate` refuses anything else, because the relay Holocron generates lets anyone who can reach it read every camera without a login.

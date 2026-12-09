@@ -8,7 +8,10 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
+	"holocron/internal/alerts"
+	"holocron/internal/logx"
 	"holocron/internal/web"
 )
 
@@ -65,6 +68,18 @@ func cmdWeb(ctx context.Context, e *env) error {
 	if err := o.Validate(); err != nil {
 		return usageErr("%v", err)
 	}
+	// The web role raises its own alerts (ids 140 and 141), built as the supervisor builds its own.
+	chans, chErrs := alerts.BuildChannels(e.cfg.Alerts, alerts.Deps{Log: e.lg.For("alerts")})
+	for _, ce := range chErrs {
+		e.lg.For("alerts").Warn("alert channel not built: "+ce.Error(), logx.Action("alerts.config"), logx.Result(logx.ResultFail))
+	}
+	disp := alerts.NewWith(e.cfg.Alerts, chans, e.lg.For("alerts"), alerts.WithRedactor(e.lg.Redactor().String))
+	defer func() {
+		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = disp.Close(c)
+	}()
+	o.Alerts = disp
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := web.Run(ctx, o); err != nil {

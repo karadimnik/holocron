@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode"
 
+	"holocron/internal/alerts"
 	"holocron/internal/cli"
 )
 
@@ -47,6 +48,7 @@ type authService struct {
 	log           *slog.Logger
 	now           func() time.Time
 	runner        *cli.Runner // the mutating routes run as Actions; nil: over log
+	alerts        Alerter     // nil: no alerts
 
 	remoteHost string // web.remoteHost; "" = remote access off (remote.go)
 
@@ -402,6 +404,11 @@ func (a *authService) handleLogin(w http.ResponseWriter, r *http.Request) {
 		a.audit(r, started, "anonymous", name, "login", "fail")
 		if delay := lockoutDelay(st.Count); delay > 0 {
 			emit(a.log, slog.LevelWarn, "auth.lockout", "anonymous", name, "locked", started, "failures", st.Count, "lockSeconds", int(delay.Seconds()))
+			if st.Count == lockoutAfter { // the first lock of the episode; a success or 24 h of quiet starts a new one
+				raise(a.alerts, alerts.Event{ID: alerts.IDSignInLockout, Severity: alerts.Warning, Key: "auth-lockout:" + strings.ToLower(name),
+					Title:   "sign-in locked out for " + name,
+					Message: fmt.Sprintf("%d failed sign-ins for %q, last from %s; the name is refused for %d s and then for longer on each further failure", st.Count, name, from, int(delay.Seconds()))})
+			}
 		}
 		writeAPIError(w, http.StatusUnauthorized, loginErrorMessage)
 		return
