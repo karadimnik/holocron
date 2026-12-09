@@ -36,6 +36,7 @@ A version is `MAJOR.MINOR.PATCH`, tagged `vMAJOR.MINOR.PATCH`. The public interf
 
 ### Fixed
 
+- `holocron doctor` words its remote-video, remote-access and trusted-proxy lines for the platform it runs on: Windows Firewall and "this PC" only on Windows; on Linux and macOS "the host firewall (if one is enabled, e.g. ufw or nftables)" and "this machine".
 - `auth.log` now records account changes made in the web page with the client's address and a distinct event (`user-add`, `password`, `role-<role>`, `remove`); before, they were written as `ip=local event=set-password`, the same as a command-line change, which keeps `ip=local`.
 
 - A session now remembers the address and network it was signed in from, and `auth.log` gets one `event=session result=new-address` line (also a WARN in the console log) the first time that session is used from another address. The session stays valid, because phones move between the home network and the tailnet all day. Who's online shows a "Signed in from" column.

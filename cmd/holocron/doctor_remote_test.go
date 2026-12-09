@@ -176,6 +176,7 @@ func TestDoctorWebRemoteCertificate(t *testing.T) {
 }
 
 func TestDoctorWebProxy(t *testing.T) {
+	setDoctorGOOS(t, "windows")
 	r := newRig(t)
 	r.running()
 	authDir := remoteRigConfig(t, r, "")
