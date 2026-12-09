@@ -118,7 +118,7 @@ func TestUnlockClearsALockoutInARunningServer(t *testing.T) {
 	if rec := rig.loginFrom("192.168.21.11:1", testUser, testPassword); rec.Code != 200 {
 		t.Errorf("after -unlock: %d", rec.Code)
 	}
-	if st, present := rig.users.Failure(testUser); present && st.Count != 0 {
+	if st, present := rig.users.Failure(scoped(netLAN, testUser)); present && st.Count != 0 {
 		t.Errorf("counter not cleared: %+v", st)
 	}
 	// The request is used up: it does not unlock a later lockout.
@@ -145,7 +145,7 @@ func TestLockoutIsInMemoryOnly(t *testing.T) {
 		rig.loginFrom(fmt.Sprintf("192.168.23.%d:1", i+1), testUser, "wrong wrong wrong 1")
 	}
 	fresh := newFileUserStore(rig.cfg.AuthDir, rig.clock.now) // what a restarted camui starts with
-	if _, present := fresh.Failure(testUser); present {
+	if _, present := fresh.Failure(scoped(netLAN, testUser)); present {
 		t.Error("lockout state reached the disk")
 	}
 	for _, name := range []string{"users.json", "sessions.json", "auth.log"} {

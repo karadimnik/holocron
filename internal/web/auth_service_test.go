@@ -206,7 +206,7 @@ func TestLockoutOverHTTP(t *testing.T) {
 	if strings.ReplaceAll(ok.Body.String(), "", "") != fresh.Body.String() {
 		t.Errorf("a login after failures reveals more than a clean one:\n%s\n%s", ok.Body.String(), fresh.Body.String())
 	}
-	if st, present := rig.users.Failure(testUser); present && st.Count != 0 {
+	if st, present := rig.users.Failure(scoped(netLAN, testUser)); present && st.Count != 0 {
 		t.Errorf("counter after success: %+v", st)
 	}
 	for i := 0; i < 4; i++ {
@@ -357,7 +357,7 @@ func TestLoginCSRFIsRefusedWithoutAnyStateChange(t *testing.T) {
 	if rig.auth.limiter.size() != 0 {
 		t.Error("a throttle token was taken")
 	}
-	if _, present := rig.users.Failure(testUser); present {
+	if _, present := rig.users.Failure(scoped(netLAN, testUser)); present {
 		t.Error("a failure was counted")
 	}
 	// Same attacker request with wrong passwords does not feed the lockout either.
@@ -941,7 +941,7 @@ func TestLockoutCountsEverySpellingOfANameAsOne(t *testing.T) {
 		if rec := rig.loginFrom(fmt.Sprintf("192.168.5.%d:1", i+1), name, "wrong password number "+fmt.Sprint(i)); rec.Code != 401 {
 			t.Fatalf("failure %d as %q: %d", i+1, name, rec.Code)
 		}
-		if st, _ := rig.users.Failure(viewerUser); st.Count != i+1 {
+		if st, _ := rig.users.Failure(scoped(netLAN, viewerUser)); st.Count != i+1 {
 			t.Fatalf("after %q the count is %d, want %d", name, st.Count, i+1)
 		}
 	}

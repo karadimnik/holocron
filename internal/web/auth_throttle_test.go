@@ -31,43 +31,43 @@ func TestLockoutSequence(t *testing.T) {
 	store := newFileUserStore(t.TempDir(), clock.now)
 	const name = "anna"
 	lock := newLockout(store, clock.now)
-	if _, locked := lock.locked(name); locked {
+	if _, locked := lock.locked(netLAN, name); locked {
 		t.Fatal("locked before any failure")
 	}
 	for i := 1; i <= 4; i++ {
-		lock.fail(name)
-		if _, locked := lock.locked(name); locked {
+		lock.fail(netLAN, name)
+		if _, locked := lock.locked(netLAN, name); locked {
 			t.Fatalf("locked after failure %d: the first four are free", i)
 		}
 	}
-	lock.fail(name) // the 5th
-	remaining, locked := lock.locked(name)
+	lock.fail(netLAN, name) // the 5th
+	remaining, locked := lock.locked(netLAN, name)
 	if !locked || remaining != 30*time.Second {
 		t.Fatalf("5th failure: locked=%v for %v, want 30s", locked, remaining)
 	}
 	clock.advance(29 * time.Second)
-	if remaining, locked := lock.locked(name); !locked || remaining != time.Second {
+	if remaining, locked := lock.locked(netLAN, name); !locked || remaining != time.Second {
 		t.Errorf("after 29s: %v %v", locked, remaining)
 	}
 	clock.advance(time.Second)
-	if _, locked := lock.locked(name); locked {
+	if _, locked := lock.locked(netLAN, name); locked {
 		t.Error("still locked after the 30 seconds")
 	}
-	lock.fail(name) // the 6th
-	if remaining, _ := lock.locked(name); remaining != time.Minute {
+	lock.fail(netLAN, name) // the 6th
+	if remaining, _ := lock.locked(netLAN, name); remaining != time.Minute {
 		t.Errorf("6th failure: %v, want 1m", remaining)
 	}
 	// Names are compared ignoring case.
-	if _, locked := lock.locked("ANNA"); !locked {
+	if _, locked := lock.locked(netLAN, "ANNA"); !locked {
 		t.Error("the lock does not follow the case-insensitive name")
 	}
 	// A success resets it all.
 	lock.reset(name)
-	if _, locked := lock.locked(name); locked {
+	if _, locked := lock.locked(netLAN, name); locked {
 		t.Error("locked after a reset")
 	}
-	lock.fail(name)
-	if st, _ := store.Failure(name); st.Count != 1 {
+	lock.fail(netLAN, name)
+	if st, _ := store.Failure(scoped(netLAN, name)); st.Count != 1 {
 		t.Errorf("count after reset + 1 failure = %d", st.Count)
 	}
 }
@@ -77,32 +77,32 @@ func TestLockoutNeverPermanentAndForgottenAfter24h(t *testing.T) {
 	store := newFileUserStore(t.TempDir(), clock.now)
 	lock := newLockout(store, clock.now)
 	for i := 0; i < 50; i++ {
-		lock.fail("anna")
+		lock.fail(netLAN, "anna")
 		clock.advance(lock.mustRemaining("anna"))
 	}
-	if remaining, locked := lock.locked("anna"); locked {
+	if remaining, locked := lock.locked(netLAN, "anna"); locked {
 		t.Errorf("still locked for %v after waiting each lock out", remaining)
 	}
-	lock.fail("anna")
-	if remaining, _ := lock.locked("anna"); remaining != 15*time.Minute {
+	lock.fail(netLAN, "anna")
+	if remaining, _ := lock.locked(netLAN, "anna"); remaining != 15*time.Minute {
 		t.Errorf("the cap is %v, want 15m", remaining)
 	}
 	clock.advance(15*time.Minute + 23*time.Hour)
-	if _, ok := store.Failure("anna"); !ok {
+	if _, ok := store.Failure(scoped(netLAN, "anna")); !ok {
 		t.Fatal("forgotten before 24 hours of quiet")
 	}
 	clock.advance(time.Hour + time.Second)
-	if _, ok := store.Failure("anna"); ok {
+	if _, ok := store.Failure(scoped(netLAN, "anna")); ok {
 		t.Error("counter survived 24 hours of quiet")
 	}
-	lock.fail("anna")
-	if st, _ := store.Failure("anna"); st.Count != 1 {
+	lock.fail(netLAN, "anna")
+	if st, _ := store.Failure(scoped(netLAN, "anna")); st.Count != 1 {
 		t.Errorf("count restarted at %d, want 1", st.Count)
 	}
 }
 
 func (l *lockout) mustRemaining(name string) time.Duration {
-	d, _ := l.locked(name)
+	d, _ := l.locked(netLAN, name)
 	return d
 }
 
@@ -213,7 +213,7 @@ func TestProductionCapsHoldUnder5000Distinct(t *testing.T) {
 	huge := strings.Repeat("x", 4000)
 	for i := 0; i < 5000; i++ {
 		clock.advance(time.Millisecond)
-		lock.fail(fmt.Sprintf("name%d-%s", i, huge))
+		lock.fail(netLAN, fmt.Sprintf("name%d-%s", i, huge))
 		limiter.allow(fmt.Sprintf("10.%d.%d.%d", i/65536, (i/256)%256, i%256))
 	}
 	if n := store.size(); n > maxFailureEntries {
@@ -226,5 +226,46 @@ func TestProductionCapsHoldUnder5000Distinct(t *testing.T) {
 		if len(key) > maxNameKey {
 			t.Fatalf("a %d byte key got into the table", len(key))
 		}
+	}
+}
+
+// The lock is per (name, network class): failures from the internet must not lock the owner's
+// sign-in at home (the lockout DoS), failures at home still lock home, and `user unlock` clears
+// every class.
+func TestLockoutIsPerNetworkClass(t *testing.T) {
+	rig := remoteRig(t, nil)
+	tries := 0
+	login := func(peer, host, password string) int {
+		tries++ // a new address each time: the per-address buckets are not under test, the lock is
+		peer = fmt.Sprintf(peer, tries)
+		return rig.do(tlsReq{method: "POST", path: "/api/auth/login", headers: jsonHdr, host: host, remote: peer, body: loginBody(testUser, password)}).Code
+	}
+	for i := 0; i < 5; i++ {
+		if c := login("203.0.113.%d:50000", remoteName, "wrong"); c != 401 {
+			t.Fatalf("remote failure %d: %d", i+1, c)
+		}
+	}
+	if c := login("203.0.113.%d:50000", remoteName, testPassword); c != 429 {
+		t.Errorf("remote sign-in after 5 remote failures: %d, want 429", c)
+	}
+	if c := login("192.168.1.%d:50000", lanHost, testPassword); c != 200 {
+		t.Errorf("LAN sign-in after 5 remote failures: %d, want 200 (the internet must not lock the home network)", c)
+	}
+	for i := 0; i < 5; i++ {
+		if c := login("192.168.1.%d:40000", lanHost, "wrong"); c != 401 {
+			t.Fatalf("LAN failure %d: %d", i+1, c)
+		}
+	}
+	if c := login("192.168.1.%d:50000", lanHost, testPassword); c != 429 {
+		t.Errorf("LAN sign-in after 5 LAN failures: %d, want 429", c)
+	}
+	if err := rig.auth.Unlock("local", testUser); err != nil {
+		t.Fatal(err)
+	}
+	if c := login("203.0.113.%d:50000", remoteName, testPassword); c != 200 {
+		t.Errorf("remote sign-in after unlock: %d, want 200", c)
+	}
+	if c := login("192.168.1.%d:50000", lanHost, testPassword); c != 200 {
+		t.Errorf("LAN sign-in after unlock: %d, want 200", c)
 	}
 }
