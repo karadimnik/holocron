@@ -67,7 +67,7 @@ func init() {
 		{path: "user passwd", usage: "<name> [--auth-dir D]", about: "change a user's password (read from standard input) and end that user's sessions", action: "user.passwd", mutating: true, run: func(ctx context.Context, e *env) error { return cmdUserSet(ctx, e, "passwd") }},
 		{path: "user role", usage: "<name> admin|viewer [--auth-dir D]", about: "change a user's role and end that user's sessions (the last admin cannot be demoted)", action: "user.role", mutating: true, run: cmdUserRole},
 		{path: "user remove", usage: "<name> [--force] [--auth-dir D]", about: "remove a user and its sessions (not the last admin while other users remain; the last user only with --force while web.tlsListen is set)", action: "user.remove", mutating: true, run: cmdUserRemove},
-		{path: "user list", usage: "[--json] [--auth-dir D]", about: "names, role and creation time (never hashes)", action: "user.list", audit: true, run: cmdUserList},
+		{path: "user list", usage: "[--json] [--auth-dir D]", about: "names, role, creation time and last sign-in (never hashes)", action: "user.list", audit: true, run: cmdUserList},
 		{path: "user sessions", usage: "[--json] [--end <loginId>]", about: "who is signed in, who is watching which camera and how much video they receive, asked of the running web app on its loopback listener (live memory, not the session file; says so when the app is not running); --end ends one login session and its live views", action: "user.sessions", audit: true, run: cmdUserSessions},
 		{path: "user unlock", usage: "<name> [--auth-dir D]", about: "lift a sign-in lockout in a running web app", action: "user.unlock", mutating: true, run: cmdUserUnlock},
 

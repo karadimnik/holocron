@@ -22,12 +22,15 @@ A version is `MAJOR.MINOR.PATCH`, tagged `vMAJOR.MINOR.PATCH`. The public interf
 
 ### Added
 
+- A **last sign-in** column in `holocron user list` and the Admin users table (`never` when none is recorded; `lastSignIn` in `user list --json` and `GET /api/admin/users`). Sign-ins are recorded from this version on.
+- `holocron doctor` warns (`web.listen`) when `web.listen` is not loopback, because the token mode there is plain HTTP.
 - Two alerts from the web app, on the channels you already enable (log, desktop, event log, push, webhook): `140` when a user name is locked out after repeated failed sign-ins (once per episode and name) and `141` when an account (any role) is created, or an account is made an admin, from the Admin tab (with the acting user and client address). See [docs/alerts.md](docs/alerts.md).
 - Opt-in alert `142`: set `alerts.newNetwork` to `true` (default `false`) and a sign-in session used from a new address raises it on your alert channels, naming the user, the new address and its network class and where the session was opened; at most one per session and network class. The session is never ended and the `auth.log` line is written either way. See [docs/alerts.md](docs/alerts.md).
 - End one login session without touching the user's others: an **End** button in Admin > Who is online, `holocron user sessions --end <loginId>` and `POST /api/admin/sessions/end`. The session and the live views it opened end at once. It is admin only and is also allowed on the default view-only HTTPS listener, because it only takes access away. `holocron user sessions` now prints an `ID` column.
 
 ### Security
 
+- The HTTPS listener now gives a whole request, body included, 30 seconds, so a client that sends slowly cannot hold a connection. Responses are not limited: live view and long downloads are unaffected.
 - A public client that reaches the HTTPS listener while `web.remoteHost` is empty is now refused with 403 (it used to be treated as a LAN client, with admin rights and 30-day sessions); the port forward only works once remote access is configured. A client in the same IPv6 /64 as a global IPv6 address of this PC's own interfaces still counts as home.
 - The sign-in lockout is now kept per user name and network class (home network, tailnet, internet) instead of per name alone, so someone on the internet who knows the owner's name can no longer keep the owner locked out of signing in at home. Failures in one class never lock another; `holocron user unlock` clears every class.
 - `RelayBase` and `RelayApiBase` must now name a loopback address (`127.0.0.1`, `::1`, `localhost`) unless `RelayExternal` is true; `holocron config validate` refuses anything else, because the relay Holocron generates lets anyone who can reach it read every camera without a login.

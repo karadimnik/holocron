@@ -46,7 +46,10 @@ type UserInfo struct {
 	Username  string    `json:"username"`
 	Role      string    `json:"role"`
 	CreatedAt time.Time `json:"createdAt"`
-	Locked    bool      `json:"locked"`
+	// LastSignIn is the last successful sign-in on the HTTPS listener; nil: never (or none since
+	// Holocron began recording it).
+	LastSignIn *time.Time `json:"lastSignIn,omitempty"`
+	Locked     bool       `json:"locked"`
 }
 
 // UserAdmin manages the login users in an auth folder.
@@ -236,9 +239,16 @@ func (u *UserAdmin) List() ([]UserInfo, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the user file: %w", err)
 	}
+	signIns, err := u.svc.signIns.all()
+	if err != nil {
+		return nil, fmt.Errorf("cannot read the sign-in file: %w", err)
+	}
 	out := make([]UserInfo, 0, len(users))
 	for _, x := range users {
 		info := UserInfo{Username: x.Username, Role: effectiveRole(x.Role), CreatedAt: x.CreatedAt}
+		if at, ok := signIns[x.ID]; ok {
+			info.LastSignIn = &at
+		}
 		if u.live {
 			info.Locked = u.svc.lock.lockedAnywhere(x.Username)
 		}

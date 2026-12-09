@@ -43,7 +43,7 @@
   <div class="panel apanel" id="aUsersPanel">
     <header><h2>Users</h2><span class="muted" id="aUsersCount"></span></header>
     <div class="ascroll"><table class="ausers">
-      <thead><tr><th>Name</th><th>Role</th><th>Created</th><th>Locked out</th><th></th></tr></thead>
+      <thead><tr><th>Name</th><th>Role</th><th>Created</th><th>Last sign-in</th><th>Locked out</th><th></th></tr></thead>
       <tbody id="aUsers"></tbody>
     </table></div>
     <form class="form aform" id="aAddUser" autocomplete="off">
@@ -358,7 +358,7 @@
     try {
       users = await getJSON("api/admin/users");
     } catch (err) {
-      el("aUsers").innerHTML = '<tr><td colspan="5">' + esc(err.message || err) + "</td></tr>";
+      el("aUsers").innerHTML = '<tr><td colspan="6">' + esc(err.message || err) + "</td></tr>";
       return;
     }
     el("aUsersCount").textContent = users.users.length + " user" + (users.users.length === 1 ? "" : "s");
@@ -366,7 +366,7 @@
       const other = u.role === "admin" ? "viewer" : "admin";
       const me = u.username === users.self ? ' <span class="muted">(you)</span>' : "";
       const lock = users.lockoutsKnown ? (u.locked ? "locked" : "-") : "unknown here";
-      return "<tr><td>" + esc(u.username) + me + '</td><td data-label="Role">' + esc(u.role) + '</td><td data-label="Created">' + esc(day(u.createdAt)) + '</td><td data-label="Locked out">' + esc(lock) + "</td>" +
+      return "<tr><td>" + esc(u.username) + me + '</td><td data-label="Role">' + esc(u.role) + '</td><td data-label="Created">' + esc(day(u.createdAt)) + '</td><td data-label="Last sign-in">' + esc(u.lastSignIn ? new Date(u.lastSignIn).toLocaleString() : "never") + '</td><td data-label="Locked out">' + esc(lock) + "</td>" +
         '<td class="abtns"><button class="btn small" data-u="' + esc(u.username) + '" data-act="role" data-to="' + other + '">Make ' + other + "</button>" +
         '<button class="btn small" data-u="' + esc(u.username) + '" data-act="unlock">Unlock</button>' +
         '<button class="btn small danger" data-u="' + esc(u.username) + '" data-act="remove">Remove</button></td></tr>';

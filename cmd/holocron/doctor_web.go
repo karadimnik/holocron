@@ -24,6 +24,7 @@ import (
 
 var webTable = []doctorCheck{
 	{id: "web.process", group: "web", run: webProcess},
+	{id: "web.listen", group: "web", run: webListen},
 	{id: "web.http", group: "web", concurrent: true, run: webHTTP},
 	{id: "web.tls", group: "web", concurrent: true, run: webTLS},
 	{id: "web.users", group: "web", run: webUsers},
@@ -64,6 +65,20 @@ func webProcess(_ context.Context, r *drun) []check {
 		return []check{mk(lvFail, "web role", "not running (the host should run it beside the supervisor)").fix("holocron logs --component web --since 10m ; holocron restart --detach").startup()}
 	}
 	return []check{mk(lvOK, "web role", "running, pid %d", w.Pid)}
+}
+
+// webListen: a web.listen beyond loopback starts only with a token (CAMUI_TOKEN), and that
+// listener speaks plain HTTP. Loopback: no line.
+func webListen(_ context.Context, r *drun) []check {
+	w := r.e.cfg.Web
+	if !w.Enabled {
+		return nil
+	}
+	loopback, err := web.ListenIsLoopback(w.Listen)
+	if err != nil || loopback {
+		return nil // a bad address is the web role's own refusal (web.process, web.http)
+	}
+	return []check{mk(lvWarn, "web listen", "web.listen %s is not loopback: it is served over plain HTTP with one shared token that has admin rights, so anyone who can watch the network can take it", w.Listen).fix("set web.listen to 127.0.0.1:8787 in %s and reach %s from other devices through the HTTPS login listener (web.tlsListen) ; holocron restart --detach", r.e.paths.Config, thisHost())}
 }
 
 // webHTTP: the loopback listener answers GET /api/status (loopback needs no login; no credential is

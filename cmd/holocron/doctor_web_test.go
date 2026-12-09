@@ -165,3 +165,34 @@ func TestDoctorWebErrorsInTheLastHour(t *testing.T) {
 		t.Errorf("fix:\n%s", out)
 	}
 }
+
+func TestDoctorWarnsWhenTheTokenListenerLeavesLoopback(t *testing.T) {
+	for _, c := range []struct {
+		listen string
+		warn   bool
+	}{
+		{"127.0.0.1:18821", false},
+		{"localhost:18821", false},
+		{"192.168.1.50:18821", true},
+		{"0.0.0.0:18821", true},
+		{":18821", true},
+	} {
+		r := newRig(t)
+		r.listenOn(c.listen, "")
+		r.running()
+		r.doctorTools(nil)
+		out, _, _ := r.run("--json", "doctor", "--group", "web")
+		raw := out
+		out = textOf(t, out)
+		if c.warn != strings.Contains(out, "web.listen warn web listen") {
+			t.Errorf("%s: warn=%v in\n%s", c.listen, c.warn, out)
+		}
+		if c.warn {
+			for _, w := range []string{"plain HTTP", "web.tlsListen", "127.0.0.1:8787", thisHost()} {
+				if !strings.Contains(raw, w) {
+					t.Errorf("%s: no %q in\n%s", c.listen, w, raw)
+				}
+			}
+		}
+	}
+}

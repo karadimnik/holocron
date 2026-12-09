@@ -152,9 +152,13 @@ func cmdUserList(ctx context.Context, e *env) error {
 		fmt.Fprintln(e.out, "no users (add one with: holocron user add <name>)")
 		return nil
 	}
-	fmt.Fprintf(e.out, "%-24s %-8s %s\n", "NAME", "ROLE", "CREATED")
+	fmt.Fprintf(e.out, "%-24s %-8s %-25s %s\n", "NAME", "ROLE", "CREATED", "LAST SIGN-IN")
 	for _, u := range users {
-		fmt.Fprintf(e.out, "%-24s %-8s %s\n", u.Username, u.Role, u.CreatedAt.Local().Format(time.RFC3339))
+		last := "never"
+		if u.LastSignIn != nil {
+			last = u.LastSignIn.Local().Format(time.RFC3339)
+		}
+		fmt.Fprintf(e.out, "%-24s %-8s %-25s %s\n", u.Username, u.Role, u.CreatedAt.Local().Format(time.RFC3339), last)
 	}
 	return nil
 }
