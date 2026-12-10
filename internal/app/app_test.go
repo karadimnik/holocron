@@ -262,10 +262,10 @@ func TestCameraEditsRoundTrip(t *testing.T) {
 	if err := AddCamera(path, config.Camera{Name: "Side", IP: "cam-side.local", Quality: "stream2", Record: true}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := SetCamera(path, "Side", CameraChange{IP: strp("192.0.2.12")}); err != nil {
+	if _, err := SetCamera(path, "Side", CameraChange{IP: strp("192.0.2.12")}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := RemoveCamera(path, "Front"); err != nil {
+	if _, err := RemoveCamera(path, "Front", nil); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(path)
@@ -278,7 +278,7 @@ func TestCameraEditsRoundTrip(t *testing.T) {
 	}
 	// unknown fields of an edited camera survive too
 	os.WriteFile(path, []byte(sampleCameras), 0o644)
-	SetCamera(path, "Front", CameraChange{Quality: strp("stream2")})
+	SetCamera(path, "Front", CameraChange{Quality: strp("stream2")}, nil)
 	if b, _ := os.ReadFile(path); !bytes.Contains(b, []byte("keep me")) {
 		t.Errorf("unknown field of the edited camera lost:\n%s", b)
 	}
@@ -300,7 +300,7 @@ func TestCameraEditRefusals(t *testing.T) {
 		"port not a number": AddCamera(path, config.Camera{Name: "X", IP: "192.0.2.20:rtsp"}),
 		"bad stream":        AddCamera(path, config.Camera{Name: "X", IP: "192.0.2.20", Quality: "a b"}),
 		"folder collision":  AddCamera(path, config.Camera{Name: "FRONT?", IP: "192.0.2.20"}),
-		"rename onto":       func() error { _, err := SetCamera(path, "Back", CameraChange{Name: strp("Front")}); return err }(),
+		"rename onto":       func() error { _, err := SetCamera(path, "Back", CameraChange{Name: strp("Front")}, nil); return err }(),
 	} {
 		if !errors.Is(err, cli.ErrRefused) {
 			t.Errorf("%s: %v", name, err)

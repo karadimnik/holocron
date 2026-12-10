@@ -12,16 +12,19 @@ import (
 	"holocron/internal/supervise"
 )
 
-// Environment variables holding the camera login. They win over the secrets store (precedence:
-// both variables, then the store `secrets.backend` selects).
+// Environment variables holding the shared camera login. They win over the store's shared login
+// (precedence: a camera's own stored login, then both variables, then the shared login of the
+// store `secrets.backend` selects).
 const (
 	EnvCameraUser     = "HOLOCRON_CAMERA_USER"
 	EnvCameraPassword = "HOLOCRON_CAMERA_PASSWORD"
 )
 
-// Credentials hands out the camera login (one login for every camera, as camera_creds.xml today).
+// Credentials hands out camera logins: CameraLogin the shared one, CameraCredential the one a
+// camera uses (its own, else the shared one). It has the method set of relay.CredentialSource.
 type Credentials interface {
 	CameraLogin() (user, password string, err error)
+	CameraCredential(cam config.Camera) (user, password string, err error)
 }
 
 // CredentialProvider overrides the credential source (tests and embedders): it returns the store
@@ -46,6 +49,11 @@ func (e EnvCredentials) CameraLogin() (string, string, error) {
 	return user, pass, nil
 }
 
+// CameraCredential is CameraLogin: the environment holds the shared login only.
+func (e EnvCredentials) CameraCredential(config.Camera) (string, string, error) {
+	return e.CameraLogin()
+}
+
 // SecretsConfig is the secrets.Config the configuration describes (the process environment
 // supplies HOLOCRON_SECRET_KEY and the env backend's variables).
 func SecretsConfig(cfg config.Config, plat osx.Platform, red secrets.Redactor) secrets.Config {
@@ -57,8 +65,9 @@ func OpenSecrets(cfg config.Config, plat osx.Platform, red secrets.Redactor) (se
 	return secrets.Open(SecretsConfig(cfg, plat, red))
 }
 
-// storeCredentials is the camera login of the environment when both variables are set, else of
-// the secrets store (opened on first use). A missing login names both places.
+// storeCredentials is a camera's own login from the secrets store (opened on first use), else the
+// shared login: of the environment when both variables are set, else of the store. A missing
+// shared login names both places.
 type storeCredentials struct {
 	env  EnvCredentials
 	red  secrets.Redactor
@@ -69,12 +78,43 @@ type storeCredentials struct {
 	err  error
 }
 
-func (c *storeCredentials) CameraLogin() (string, string, error) {
-	get := c.env.Getenv
-	if get == nil {
-		get = os.Getenv
+func (c *storeCredentials) getenv(name string) string {
+	if c.env.Getenv == nil {
+		return os.Getenv(name)
 	}
-	user, pass := get(EnvCameraUser), get(EnvCameraPassword)
+	return c.env.Getenv(name)
+}
+
+func (c *storeCredentials) store() (secrets.Provider, error) {
+	c.once.Do(func() { c.p, c.err = c.open() })
+	return c.p, c.err
+}
+
+// CameraCredential is the camera's own login when both its names are stored, else the shared one.
+// A store that cannot be opened holds no own login. A store that fails to answer is an error,
+// except with the shared login in the environment, which needs no store.
+func (c *storeCredentials) CameraCredential(cam config.Camera) (string, string, error) {
+	p, err := c.store()
+	if err != nil {
+		return c.CameraLogin()
+	}
+	userName, passName := secrets.CameraLoginNames(CameraLoginKey(cam.Name))
+	user, err := p.Get(userName)
+	var pass string
+	if err == nil {
+		pass, err = p.Get(passName)
+	}
+	switch {
+	case err == nil:
+		return user, pass, nil
+	case errors.Is(err, secrets.ErrNotFound), c.getenv(EnvCameraUser) != "" && c.getenv(EnvCameraPassword) != "":
+		return c.CameraLogin()
+	}
+	return "", "", fmt.Errorf("no camera login for %s: the %s secrets store failed: %w", cam.Name, p.Backend(), err)
+}
+
+func (c *storeCredentials) CameraLogin() (string, string, error) {
+	user, pass := c.getenv(EnvCameraUser), c.getenv(EnvCameraPassword)
 	switch {
 	case user != "" && pass != "":
 		if c.red != nil {
@@ -86,9 +126,8 @@ func (c *storeCredentials) CameraLogin() (string, string, error) {
 	case pass != "":
 		return "", "", fmt.Errorf("no camera login: %s is set but %s is not", EnvCameraPassword, EnvCameraUser)
 	}
-	c.once.Do(func() { c.p, c.err = c.open() })
-	if c.err != nil {
-		return "", "", fmt.Errorf("no camera login: %s and %s are not set and the secrets store cannot be opened: %w", EnvCameraUser, EnvCameraPassword, c.err)
+	if _, err := c.store(); err != nil {
+		return "", "", fmt.Errorf("no camera login: %s and %s are not set and the secrets store cannot be opened: %w", EnvCameraUser, EnvCameraPassword, err)
 	}
 	u, p, err := secrets.CameraLogin(c.p)
 	if err != nil {
@@ -127,11 +166,4 @@ func CheckCredentials(c Credentials) error {
 		return &supervise.ConfigFault{Err: err}
 	}
 	return nil
-}
-
-// relaySource adapts Credentials to relay.CredentialSource (every camera has the same login).
-type relaySource struct{ c Credentials }
-
-func (r relaySource) CameraCredential(config.Camera) (string, string, error) {
-	return r.c.CameraLogin()
 }

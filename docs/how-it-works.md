@@ -4,7 +4,7 @@
 
 ## Credentials
 
-No hardcoded passwords. The camera login is stored once with `holocron secret set camera.user` and `holocron secret set camera.password` (each reads the value from standard input) in the credential store chosen by `secrets.backend` - on Windows the Credential Manager when it answers, else an encrypted file; on Linux and macOS the encrypted file; or the environment ([configuration.md](configuration.md#logging-alerts-secrets-and-the-web-app)). `holocron secret import --from camera_creds.xml` moves a login saved by the old PowerShell system into the store (CONFIRMED: internal/secrets/open.go, cmd/holocron/secretcmd.go).
+No hardcoded passwords. The camera login is stored once with `holocron secret set camera.user` and `holocron secret set camera.password` (each reads the value from standard input) (a camera may have [its own](configuration.md#a-cameras-own-login)) in the credential store chosen by `secrets.backend` - on Windows the Credential Manager when it answers, else an encrypted file; on Linux and macOS the encrypted file; or the environment ([configuration.md](configuration.md#logging-alerts-secrets-and-the-web-app)). `holocron secret import --from camera_creds.xml` moves a login saved by the old PowerShell system into the store (CONFIRMED: internal/secrets/open.go, cmd/holocron/secretcmd.go).
 
 Where the password goes (CONFIRMED: internal/ffmpeg/args.go, internal/ffmpeg/inputlist.go, internal/relay/README.md, internal/supervise/loop.go `cameraSpec`):
 

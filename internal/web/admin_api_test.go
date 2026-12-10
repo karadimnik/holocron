@@ -475,8 +475,8 @@ func TestAdminBundleOnlyForAdmins(t *testing.T) {
 			t.Errorf("%s: %s", m[1], m[0])
 		}
 	}
-	if n := strings.Count(src, `type="password"`); n != 3 {
-		t.Errorf("%d password fields, want 3 (new user, set password, camera)", n)
+	if n := strings.Count(src, `type="password"`); n != 4 || n != strings.Count(src, `autocomplete="new-password"`) {
+		t.Errorf("%d password fields, want 4 (new user, set password, shared camera login, a camera's own), each new-password", n)
 	}
 	for _, page := range []string{"/", "/app.js", "/live.js", "/style.css"} {
 		rec := a.do(tlsReq{path: page, cookie: viewer})

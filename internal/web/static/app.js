@@ -849,6 +849,10 @@ async function checkAgain() {
 let rows = null;
 let rowsLoaded = null;
 let rowErrors = [];
+// Which login each camera of the file uses ("own", "shared", "half") and the rows whose login
+// fields are open. A camera's user name and password never come to the page.
+let camLogins = {};
+let openLogins = new Set();
 
 const STREAMS = ["stream1", "stream2"];
 
@@ -856,13 +860,34 @@ function camerasDirty() {
   return rows !== null && JSON.stringify(rows) !== JSON.stringify(rowsLoaded);
 }
 
+// takeCameras makes the server's list the edit buffer: the login fields start empty (unchanged).
+function takeCameras(cameras) {
+  camLogins = {};
+  for (const c of cameras) camLogins[c.name] = c.login || "";
+  openLogins = new Set();
+  rows = cameras.map((c) => ({
+    originalName: c.name, name: c.name, ip: c.ip, quality: c.quality, record: c.record,
+    loginUser: "", loginPassword: "", loginClear: false,
+  }));
+  rowsLoaded = JSON.parse(JSON.stringify(rows));
+}
+
+function loginState(row) {
+  if (row.loginClear) return "Will use the shared login";
+  if (row.loginUser || row.loginPassword) return "New login, not saved";
+  const stored = row.originalName ? camLogins[row.originalName] : "shared";
+  if (stored === "own") return "Own login set";
+  if (stored === "half") return "Uses the shared login (its own is half stored)";
+  if (stored === "shared") return "Uses the shared login";
+  return "Unknown: the secrets store cannot be read";
+}
+
 async function loadCameras() {
   try {
     const response = await fetch("api/cameras", { cache: "no-store" });
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error || "HTTP " + response.status);
-    rows = payload.cameras.map((c) => ({ originalName: c.name, name: c.name, ip: c.ip, quality: c.quality, record: c.record }));
-    rowsLoaded = JSON.parse(JSON.stringify(rows));
+    takeCameras(payload.cameras);
     rowErrors = [];
     renderCameraRows();
     note("camNote", "", "");
@@ -891,7 +916,12 @@ function renderCameraRows() {
       '<div data-label="Record" class="tglwrap"><button class="tgl" aria-checked="' + !!row.record +
         '" aria-label="Record ' + esc(row.name) + '" data-row="' + i + '" data-key="record"><i></i></button>' +
         "<span>" + (row.record ? "On" : "Off") + "</span></div>" +
+      '<div data-label="Login"><span class="loginstate" id="loginState' + i + '">' + esc(loginState(row)) + "</span>" +
+        (openLogins.has(row) || !window.Admin ? "" : '<button class="loginbtn" data-login="' + i + '" aria-label="Change the login of ' + esc(row.name) + '">Change</button>') +
+      "</div>" +
       '<div><button class="linkbtn" data-remove="' + i + '">Remove</button></div>' +
+      (window.Admin && (openLogins.has(row) || problems(i, "login").length)
+        ? window.Admin.cameraLoginForm(row, i, camLogins[row.originalName], bad("login").trim()) : "") +
       (messages.length ? '<div class="rowerr">' + messages.map((m) => esc(m.message)).join(" · ") + "</div>" : "") +
       "</div>";
   }).join("");
@@ -914,15 +944,22 @@ async function saveCameras() {
   }).map((row) => row.name);
   const removed = rowsLoaded.filter((before) => !rows.some((row) => row.originalName === before.originalName))
     .map((before) => before.name);
+  // A stored login that is overwritten or deleted cannot be shown or restored.
+  const replaced = rows.filter((row) => camLogins[row.originalName] === "own" &&
+    (row.loginClear || row.loginUser || row.loginPassword)).map((row) => row.originalName)
+    .concat(removed.filter((name) => camLogins[name] === "own"));
 
-  if (stopping.length || removed.length) {
+  if (stopping.length || removed.length || replaced.length) {
     const parts = [];
     if (stopping.length) parts.push("Recording stops for " + stopping.join(", ") + ".");
     if (removed.length) parts.push(removed.join(", ") + (removed.length === 1 ? " is" : " are") + " removed from the list and stops recording.");
+    if (stopping.length || removed.length) {
+      parts.push("No footage is captured from " + (stopping.length + removed.length === 1 ? "it" : "them") + " until you turn it back on.");
+    }
+    if (replaced.length) parts.push("The stored login of " + replaced.join(", ") + " is deleted or overwritten and cannot be restored.");
     const ok = await confirmAction({
       title: "Save these changes?",
-      body: parts.join(" ") + " No footage is captured from " +
-        (stopping.length + removed.length === 1 ? "it" : "them") + " until you turn it back on.",
+      body: parts.join(" "),
       go: "Save changes",
     });
     if (!ok) return;
@@ -939,8 +976,7 @@ async function saveCameras() {
       renderCameraRows();
       return;
     }
-    rows = payload.cameras.map((c) => ({ originalName: c.name, name: c.name, ip: c.ip, quality: c.quality, record: c.record }));
-    rowsLoaded = JSON.parse(JSON.stringify(rows));
+    takeCameras(payload.cameras);
     renderCameraRows();
     note("camNote", "good", payload.message || "Saved.");
     poll();
@@ -1397,6 +1433,20 @@ document.addEventListener("click", (event) => {
     return;
   }
 
+  const login = event.target.closest("#setRows .loginbtn");
+  if (login) {
+    const { login: open, loginClear: clear, loginCancel: cancel } = login.dataset;
+    const row = rows[Number(open ?? clear ?? cancel)];
+    row.loginUser = "";
+    row.loginPassword = "";
+    row.loginClear = clear !== undefined;
+    if (open !== undefined) openLogins.add(row);
+    else openLogins.delete(row);
+    rowErrors = rowErrors.filter((e) => !(e.row === rows.indexOf(row) && e.field === "login"));
+    renderCameraRows();
+    return;
+  }
+
   const remove = event.target.closest("#setRows .linkbtn");
   if (remove) {
     rows.splice(Number(remove.dataset.remove), 1);
@@ -1408,7 +1458,9 @@ document.addEventListener("click", (event) => {
 el("setRows").addEventListener("input", (event) => {
   const field = event.target.closest("input, select");
   if (!field || field.dataset.row === undefined) return;
-  rows[Number(field.dataset.row)][field.dataset.key] = field.value;
+  const row = rows[Number(field.dataset.row)];
+  row[field.dataset.key] = field.value;
+  if (field.dataset.key.startsWith("login")) el("loginState" + field.dataset.row).textContent = loginState(row);
   el("camCount").textContent = rows.length + (rows.length === 1 ? " camera" : " cameras") +
     (camerasDirty() ? " · unsaved changes" : "");
   el("saveCams").disabled = !camerasDirty();
@@ -1416,7 +1468,9 @@ el("setRows").addEventListener("input", (event) => {
 });
 
 el("addCam").onclick = () => {
-  rows.push({ originalName: "", name: "", ip: "", quality: "stream1", record: false });
+  const row = { originalName: "", name: "", ip: "", quality: "stream1", record: false, loginUser: "", loginPassword: "", loginClear: false };
+  rows.push(row);
+  openLogins.add(row);
   rowErrors = [];
   renderCameraRows();
 };

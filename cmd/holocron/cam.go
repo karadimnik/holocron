@@ -20,6 +20,7 @@ type camRow struct {
 	IP       string         `json:"ip"`
 	Quality  string         `json:"quality"`
 	Record   bool           `json:"record"`
+	Login    string         `json:"login,omitempty"` // own, shared or half; absent when the store cannot be read
 	MAC      string         `json:"mac,omitempty"`
 	SafeName string         `json:"safeName"`
 	Problem  string         `json:"problem,omitempty"`
@@ -38,9 +39,14 @@ func camRows(e *env) ([]camRow, error) {
 			live[r.Name] = r
 		}
 	}
+	names := make([]string, len(c.List))
+	for i, cam := range c.List {
+		names[i] = cam.Name
+	}
+	logins := loginStates(e, names)
 	rows := []camRow{}
 	for _, cam := range c.List {
-		r := camRow{Name: cam.Name, IP: cam.IP, Quality: cam.Stream(), Record: cam.Record, MAC: cam.MAC}
+		r := camRow{Name: cam.Name, IP: cam.IP, Quality: cam.Stream(), Record: cam.Record, MAC: cam.MAC, Login: logins[cam.Name]}
 		if s, err := cam.SafeName(); err != nil {
 			r.Problem = err.Error()
 		} else {
@@ -126,6 +132,9 @@ func cmdCamShow(ctx context.Context, e *env) error {
 			return printJSON(e.out, r)
 		}
 		fmt.Fprintf(e.out, "name: %s\nfolder: %s\naddress: %s\nstream: %s\nrecord: %v\nmac: %s\n", r.Name, orDash(r.SafeName), r.IP, r.Quality, r.Record, orDash(r.MAC))
+		if line := loginLine(r.Name, r.Login); line != "" {
+			fmt.Fprintf(e.out, "login: %s\n", line)
+		}
 		if r.Problem != "" {
 			fmt.Fprintf(e.out, "problem: %s\n", r.Problem)
 		}
@@ -171,11 +180,16 @@ func cmdCamRemove(ctx context.Context, e *env) error {
 	if err := wantArgs("cam remove", pos, 1, 1); err != nil {
 		return err
 	}
-	gone, err := app.RemoveCamera(e.paths.Cameras, pos[0])
+	logins := cameraLogins(e)
+	gone, err := app.RemoveCamera(e.paths.Cameras, pos[0], logins)
 	if err != nil {
 		return err
 	}
 	fmt.Fprintf(e.out, "removed %s; its recordings stay on disk\n", gone.Name)
+	if logins.Written {
+		fmt.Fprintf(e.out, "removed %s's own login from the secrets store\n", gone.Name)
+	}
+	printNotes(e, logins)
 	reloadIfRunning(ctx, e)
 	return nil
 }
@@ -195,6 +209,8 @@ func cmdCamSet(ctx context.Context, e *env) error {
 		ch.Record = &b
 		return nil
 	})
+	own := fs.Bool("login", false, "give the camera its own login, read from standard input: the user name, then the password")
+	shared := fs.Bool("shared-login", false, "remove the camera's own login: it uses the shared one")
 	pos, err := parseFlags(fs, e.args)
 	if err != nil {
 		return err
@@ -202,15 +218,37 @@ func cmdCamSet(ctx context.Context, e *env) error {
 	if err := wantArgs("cam set", pos, 1, 1); err != nil {
 		return err
 	}
-	if ch == (app.CameraChange{}) {
-		return usageErr("holocron cam set: nothing to change (--name, --ip, --quality, --record, --mac)")
+	if *own && *shared {
+		return usageErr("holocron cam set: --login and --shared-login exclude each other")
 	}
-	cam, err := app.SetCamera(e.paths.Cameras, pos[0], ch)
+	if ch == (app.CameraChange{}) && !*own && !*shared {
+		return usageErr("holocron cam set: nothing to change (--name, --ip, --quality, --record, --mac, --login, --shared-login)")
+	}
+	if *own {
+		if _, err := app.FindCamera(e.paths.Cameras, pos[0]); err != nil { // before asking for a secret
+			return err
+		}
+		if ch.Login.User, ch.Login.Password, err = e.loginInput(); err != nil {
+			return err
+		}
+	}
+	ch.Login.Clear = *shared
+	logins := cameraLogins(e)
+	cam, err := app.SetCamera(e.paths.Cameras, pos[0], ch, logins)
 	if err != nil {
 		return err
 	}
 	fmt.Fprintf(e.out, "%s: address %s, stream %s, record %v, mac %s\n", cam.Name, cam.IP, cam.Stream(), cam.Record, orDash(cam.MAC))
+	if *own || *shared {
+		if line := loginLine(cam.Name, loginStates(e, []string{cam.Name})[cam.Name]); line != "" {
+			fmt.Fprintf(e.out, "%s: login %s\n", cam.Name, line)
+		}
+	}
+	printNotes(e, logins)
 	reloadIfRunning(ctx, e)
+	if logins.Changed {
+		fmt.Fprintln(e.out, loginChangeNote(e))
+	}
 	return nil
 }
 

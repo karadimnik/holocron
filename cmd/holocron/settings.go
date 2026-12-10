@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,12 +18,22 @@ import (
 // a reload of the running supervisor through the control API.
 type webSettings struct{ e *env }
 
+// CameraLogins says which login each camera uses, from the names in the store: never a value.
+func (w webSettings) CameraLogins(ctx context.Context, names []string) map[string]string {
+	var out bytes.Buffer
+	return loginStates(newWebAdmin(w.e).fresh(&out), names)
+}
+
 func (w webSettings) PutCameras(ctx context.Context, path string, rows []web.CameraPut) (web.SettingsApplied, []web.FieldError, error) {
 	in := make([]app.CameraRow, len(rows))
 	for i, r := range rows {
-		in[i] = app.CameraRow{OriginalName: r.OriginalName, Name: r.Name, IP: r.IP, Quality: r.Quality, Record: r.Record}
+		in[i] = app.CameraRow{OriginalName: r.OriginalName, Name: r.Name, IP: r.IP, Quality: r.Quality, Record: r.Record,
+			Login: app.LoginChange{User: r.LoginUser, Password: r.LoginPassword, Clear: r.LoginClear}}
 	}
-	changed, err := app.PutCameras(path, in)
+	var out bytes.Buffer
+	e := newWebAdmin(w.e).fresh(&out)
+	logins := cameraLogins(e)
+	changed, err := app.PutCameras(path, in, logins)
 	var inv *app.InvalidRows
 	if errors.As(err, &inv) {
 		var out []web.FieldError
@@ -34,7 +45,14 @@ func (w webSettings) PutCameras(ctx context.Context, path string, rows []web.Cam
 	if err != nil {
 		return web.SettingsApplied{}, nil, err
 	}
-	return web.SettingsApplied{Changed: changed, Message: w.reload(ctx, changed)}, nil, nil
+	msg := w.reload(ctx, changed)
+	for _, n := range logins.Notes {
+		msg += "\n" + n
+	}
+	if _, running, _ := app.Running(e.paths, e.cfg, time.Now()); running && logins.Changed {
+		msg += "\n" + loginChangeNote(e)
+	}
+	return web.SettingsApplied{Changed: changed, Message: msg}, nil, nil
 }
 
 func (w webSettings) PutConfig(ctx context.Context, path string, values map[string]any) (web.SettingsApplied, []web.FieldError, error) {

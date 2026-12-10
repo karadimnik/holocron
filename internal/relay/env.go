@@ -8,8 +8,8 @@ import (
 	"holocron/internal/config"
 )
 
-// CredentialSource hands out a camera's login. The secrets package implements it later; today every
-// camera shares one login (camera_creds.xml), so an implementation may ignore the camera.
+// CredentialSource hands out the login a camera uses: its own, else the one every camera shares
+// (internal/app Credentials).
 type CredentialSource interface {
 	CameraCredential(cam config.Camera) (user, password string, err error)
 }

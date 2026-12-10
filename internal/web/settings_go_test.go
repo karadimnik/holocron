@@ -36,6 +36,8 @@ func (f *fakeSettings) PutCameras(_ context.Context, path string, rows []CameraP
 	return f.applied, f.invalid, f.err
 }
 
+func (f *fakeSettings) CameraLogins(context.Context, []string) map[string]string { return nil }
+
 func (f *fakeSettings) PutConfig(_ context.Context, path string, values map[string]any) (SettingsApplied, []FieldError, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

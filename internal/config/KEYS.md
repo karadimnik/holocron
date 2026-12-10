@@ -97,7 +97,7 @@ Not preserved on rewrite: this package only reads `holocron.config.json`; the `h
 
 # cameras.json
 
-Array of objects. `Name`, `IP`, `Quality` (strings; blank/absent Quality = `stream1`), `Record` (JSON boolean; absent = off), `MAC` (optional
+Array of objects. No credential is ever in this file: a camera's own login is in the secrets store ([configuration](../../docs/configuration.md#a-cameras-own-login)). `Name`, `IP`, `Quality` (strings; blank/absent Quality = `stream1`), `Record` (JSON boolean; absent = off), `MAC` (optional
 string, the camera's hardware address as six lower-case hex pairs joined by colons, `aa:bb:cc:dd:ee:ff`; absent, `null` or blank = unknown and not
 written back; `config.NormalizeMAC` turns the OS tools' spellings into this form; nothing but `cam discover` reads it, to follow a camera whose DHCP
 address changed). Every other field is kept, in place, across `Save`. Types are checked at load (all problems at once, with `cameras[i].Field` paths); `Validate` checks the meaning

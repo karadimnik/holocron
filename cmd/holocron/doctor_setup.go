@@ -257,12 +257,56 @@ func setupClock(_ context.Context, r *drun) []check {
 func setupCredentials(_ context.Context, r *drun) []check {
 	cfg := r.e.cfg
 	const fix = "holocron secret set camera.user ; holocron secret set camera.password (each reads the value from standard input)"
-	if c, err := app.CredentialsFor(cfg, r.e.opts.Getenv); err != nil {
+	c, err := app.CredentialsFor(cfg, r.e.opts.Getenv)
+	if err != nil {
 		return []check{mk(lvFail, "credentials", "%v", err).fix(fix)}
 	} else if _, _, err := c.CameraLogin(); err != nil {
 		return []check{mk(lvFail, "credentials", "%v", err).fix(fix)}
 	}
-	return []check{mk(lvOK, "credentials", "a camera login is present (backend %s; values not shown)", cfg.Secrets.Backend)}
+	cs := []check{mk(lvOK, "credentials", "a camera login is present (backend %s; values not shown)", cfg.Secrets.Backend)}
+	return append(cs, cameraLoginChecks(r, c)...)
+}
+
+// cameraLoginChecks reads the login each camera of cameras.json uses and reports the cameras' own
+// ones: nothing is said while every camera uses the shared login. A missing or invalid camera list
+// is setup.cameras' business.
+func cameraLoginChecks(r *drun, c app.Credentials) (cs []check) {
+	cams, err := config.LoadCameras(r.e.paths.Cameras)
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, cam := range cams.List {
+		if _, _, err := c.CameraCredential(cam); err != nil {
+			cs = append(cs, mk(lvFail, "credentials", "%v", err).fix("holocron secret list ; holocron cam set %q --login", cam.Name))
+		}
+		names = append(names, cam.Name)
+	}
+	p, err := openSecrets(r.e)
+	if err != nil {
+		return cs // no store, so no camera has a login of its own
+	}
+	states, orphans, err := app.CameraLoginStates(p, names)
+	if err != nil {
+		return append(cs, mk(lvWarn, "credentials", "the cameras' own logins cannot be listed: %v", err).fix("holocron secret list"))
+	}
+	var own []string
+	for _, name := range names {
+		switch states[name] {
+		case app.LoginOwn:
+			own = append(own, name)
+		case app.LoginHalf:
+			cs = append(cs, mk(lvWarn, "credentials", "%s has only half of its own login stored and uses the shared one", name).
+				fix("holocron cam set %q --login (or --shared-login)", name))
+		}
+	}
+	if len(own) > 0 {
+		cs = append(cs, mk(lvOK, "credentials", "own login: %s; the other cameras use the shared one", strings.Join(own, ", ")))
+	}
+	for _, n := range orphans {
+		cs = append(cs, mk(lvWarn, "credentials", "%s is stored for no camera of cameras.json", n).fix("holocron secret delete %s", n))
+	}
+	return cs
 }
 
 func setupStatus(_ context.Context, r *drun) []check {

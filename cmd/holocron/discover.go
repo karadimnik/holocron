@@ -506,7 +506,7 @@ func applyDiscovered(e *env, rep *discoverReport, apply, saveMACs bool) int {
 		default:
 			continue
 		}
-		if _, err := app.SetCamera(e.paths.Cameras, ch.Camera, change); err != nil {
+		if _, err := app.SetCamera(e.paths.Cameras, ch.Camera, change, nil); err != nil {
 			ch.Error = err.Error()
 			failed++
 			continue

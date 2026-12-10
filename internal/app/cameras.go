@@ -120,8 +120,8 @@ func AddCamera(path string, cam config.Camera) error {
 	return c.Save(path)
 }
 
-// RemoveCamera drops a camera and saves (its recordings stay on disk).
-func RemoveCamera(path, name string) (config.Camera, error) {
+// RemoveCamera drops a camera and its own stored login, and saves (its recordings stay on disk).
+func RemoveCamera(path, name string, logins *Logins) (config.Camera, error) {
 	c, err := LoadCameras(path)
 	if err != nil {
 		return config.Camera{}, err
@@ -130,19 +130,30 @@ func RemoveCamera(path, name string) (config.Camera, error) {
 	if i < 0 {
 		return config.Camera{}, notFound(c, name)
 	}
-	gone := c.List[i]
+	gone, before := c.List[i], cameraNames(c.List)
 	c.List = append(c.List[:i:i], c.List[i+1:]...)
-	return gone, c.Save(path)
+	return gone, logins.editWith(before, unchanged(c.List), func() error { return c.Save(path) })
+}
+
+// unchanged is an after-edit list in which every camera keeps its name.
+func unchanged(list []config.Camera) []loginCamera {
+	out := make([]loginCamera, len(list))
+	for i, c := range list {
+		out[i] = loginCamera{name: c.Name, origin: c.Name, row: i}
+	}
+	return out
 }
 
 // CameraChange is `cam set`: nil fields stay (an empty MAC removes it).
 type CameraChange struct {
 	Name, IP, Quality, MAC *string
 	Record                 *bool
+	Login                  LoginChange
 }
 
-// SetCamera edits one camera's fields, validates the result and saves.
-func SetCamera(path, name string, ch CameraChange) (config.Camera, error) {
+// SetCamera edits one camera's fields, validates the result and saves; its own login follows a
+// rename.
+func SetCamera(path, name string, ch CameraChange, logins *Logins) (config.Camera, error) {
 	c, err := LoadCameras(path)
 	if err != nil {
 		return config.Camera{}, err
@@ -151,7 +162,7 @@ func SetCamera(path, name string, ch CameraChange) (config.Camera, error) {
 	if i < 0 {
 		return config.Camera{}, notFound(c, name)
 	}
-	cam := &c.List[i]
+	cam, before := &c.List[i], cameraNames(c.List)
 	if ch.Name != nil && *ch.Name != cam.Name {
 		if j := findCamera(c, *ch.Name); j >= 0 && j != i {
 			return config.Camera{}, cli.Refuse("a camera named %q exists already", *ch.Name)
@@ -173,7 +184,9 @@ func SetCamera(path, name string, ch CameraChange) (config.Camera, error) {
 	if err := checkOne(c, i); err != nil {
 		return config.Camera{}, err
 	}
-	return *cam, c.Save(path)
+	after := unchanged(c.List)
+	after[i].origin, after[i].change = before[i], ch.Login
+	return *cam, logins.editWith(before, after, func() error { return c.Save(path) })
 }
 
 // FindCamera loads the list and returns one camera.
@@ -194,9 +207,10 @@ func FindCamera(path, name string) (config.Camera, error) {
 type CameraRow struct {
 	OriginalName, Name, IP, Quality string
 	Record                          bool
+	Login                           LoginChange
 }
 
-// RowProblem is one reason a row of PutCameras was refused; Field is name, ip or quality.
+// RowProblem is one reason a row of PutCameras was refused; Field is name, ip, quality or login.
 type RowProblem struct {
 	Row            int
 	Field, Message string
@@ -222,8 +236,9 @@ func (e *InvalidRows) Unwrap() error { return cli.ErrRefused }
 // untouched. A row with an OriginalName keeps the fields of that camera the page does not show (MAC
 // and the fields the product does not know);
 // cameras missing from rows are removed. A request that changes nothing writes nothing. Returns the
-// number of cameras added, removed or edited (a pure reordering counts 1).
-func PutCameras(path string, rows []CameraRow) (int, error) {
+// number of cameras added, removed or edited (a pure reordering counts 1). A row's own login
+// follows a rename, goes with a removal and is set or cleared as the row's Login asks.
+func PutCameras(path string, rows []CameraRow, logins *Logins) (int, error) {
 	c, err := LoadCameras(path)
 	if err != nil {
 		return 0, err
@@ -232,6 +247,8 @@ func PutCameras(path string, rows []CameraRow) (int, error) {
 	var probs []RowProblem
 	used := map[int]bool{}
 	next := make([]config.Camera, 0, len(rows))
+	after := make([]loginCamera, 0, len(rows))
+	edited := map[int]bool{} // rows whose camera is new or differs
 	changed, last, reordered := 0, -1, false
 	for i, r := range rows {
 		var cam config.Camera
@@ -250,7 +267,13 @@ func PutCameras(path string, rows []CameraRow) (int, error) {
 		cam.Name, cam.IP, cam.Quality, cam.Record = strings.TrimSpace(r.Name), strings.TrimSpace(r.IP), strings.TrimSpace(r.Quality), r.Record
 		if orig < 0 || old[orig].Name != cam.Name || old[orig].IP != cam.IP || old[orig].Quality != cam.Quality || old[orig].Record != cam.Record {
 			changed++
+			edited[i] = true
 		}
+		origin := ""
+		if orig >= 0 {
+			origin = old[orig].Name
+		}
+		after = append(after, loginCamera{name: cam.Name, origin: origin, row: i, change: r.Login})
 		if orig >= 0 {
 			reordered = reordered || orig < last
 			last = orig
@@ -276,15 +299,39 @@ func PutCameras(path string, rows []CameraRow) (int, error) {
 	if len(probs) > 0 {
 		return 0, &InvalidRows{Problems: probs}
 	}
+	fileSame := changed == 0 && !reordered // only a login can then have changed
+	for i, r := range rows {
+		if r.Login != (LoginChange{}) && !edited[i] {
+			edited[i] = true
+			changed++
+		}
+	}
 	if changed == 0 && !reordered {
 		return 0, nil
 	}
 	if reordered && changed == 0 {
 		changed = 1
 	}
+	before := cameraNames(old)
 	c.List = next
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	save := func() error {
+		if fileSame {
+			return nil
+		}
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
+		return c.Save(path)
+	}
+	if err := logins.editWith(before, after, save); err != nil {
+		var li *loginIncomplete
+		if errors.As(err, &li) {
+			return 0, &InvalidRows{Problems: []RowProblem{{Row: li.row, Field: "login", Message: li.msg}}}
+		}
 		return 0, err
 	}
-	return changed, c.Save(path)
+	if fileSame && !logins.Written {
+		return 0, nil // the login asked for is the one stored: nothing was written
+	}
+	return changed, nil
 }

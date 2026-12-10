@@ -25,14 +25,17 @@ import (
 // stops recording.
 // ---------------------------------------------------------------------------
 
-// CameraRow is one camera as the browser sees it. These four fields are what
+// CameraRow is one camera as the browser sees it. The first four fields are what
 // the Operator edits; every other field in the file is preserved by the writer
-// without ever being sent to the page.
+// without ever being sent to the page. Login says which login the camera uses
+// ("own", "shared" or "half"; empty when the secrets store cannot be read): no
+// user name or password of a camera ever goes to the page.
 type CameraRow struct {
 	Name    string `json:"name"`
 	IP      string `json:"ip"`
 	Quality string `json:"quality"`
 	Record  bool   `json:"record"`
+	Login   string `json:"login,omitempty"`
 }
 
 // CameraPut is one row coming back. OriginalName identifies which row in the
@@ -45,6 +48,11 @@ type CameraPut struct {
 	IP           string `json:"ip"`
 	Quality      string `json:"quality"`
 	Record       bool   `json:"record"`
+	// The camera's own login, write-only: empty keeps what is stored, LoginClear
+	// goes back to the shared login. It is stored in the secrets store only.
+	LoginUser     string `json:"loginUser,omitempty"`
+	LoginPassword string `json:"loginPassword,omitempty"`
+	LoginClear    bool   `json:"loginClear,omitempty"`
 }
 
 // CamerasResponse is the body of GET /api/cameras and of a successful PUT.
@@ -53,7 +61,7 @@ type CameraPut struct {
 // they are here because the Operator types them: cameras.json is his file and
 // an editor that cannot show what it is editing is not an editor. Everything
 // else stays redacted - there are no credentials in this file (they are in the
-// DPAPI store, which camui never reads) and no relay or RTSP URL.
+// secrets store, whose values never come back) and no relay or RTSP URL.
 type CamerasResponse struct {
 	Ok      bool        `json:"ok"`
 	Path    string      `json:"path"`
@@ -96,7 +104,23 @@ func (a *API) handleGetCameras(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	a.noteLogins(r, cameras)
 	writeJSON(w, http.StatusOK, CamerasResponse{Ok: true, Path: path, Cameras: cameras})
+}
+
+// noteLogins fills each row's Login.
+func (a *API) noteLogins(r *http.Request, cameras []CameraRow) {
+	if a.settings == nil {
+		return
+	}
+	names := make([]string, len(cameras))
+	for i, c := range cameras {
+		names[i] = c.Name
+	}
+	states := a.settings.CameraLogins(r.Context(), names)
+	for i := range cameras {
+		cameras[i].Login = states[cameras[i].Name]
+	}
 }
 
 // SettingsApplied is what a SettingsWriter reports after a successful write.
@@ -113,6 +137,8 @@ type SettingsApplied struct {
 type SettingsWriter interface {
 	PutCameras(ctx context.Context, path string, rows []CameraPut) (SettingsApplied, []FieldError, error)
 	PutConfig(ctx context.Context, path string, values map[string]any) (SettingsApplied, []FieldError, error)
+	// CameraLogins is CameraRow.Login for each name; nil when the store cannot be read.
+	CameraLogins(ctx context.Context, names []string) map[string]string
 }
 
 // goSettingsMessage answers a web app that was started without a SettingsWriter.
@@ -161,6 +187,7 @@ func (a *API) handlePutCameras(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	a.noteLogins(r, cameras)
 	writeJSON(w, http.StatusOK, CamerasResponse{
 		Ok: true, Path: path, Cameras: cameras,
 		Changed: applied.Changed, Message: applied.Message,
