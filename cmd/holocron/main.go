@@ -19,6 +19,7 @@ import (
 	"holocron/internal/cli"
 	"holocron/internal/config"
 	"holocron/internal/ctlapi"
+	"holocron/internal/discover"
 	"holocron/internal/logx"
 	"holocron/internal/osx"
 	"holocron/internal/supervise"
@@ -71,7 +72,7 @@ type env struct {
 	opener     func(url string) error // opens a browser (a fake in tests)
 	auto       autostart.Env          // the OS tools of install / uninstall / autostart (fakes in tests)
 	doctor     func(*doctorDeps)      // replaces doctor's seams (tests)
-	discover   func(*discoverDeps)    // replaces cam discover's seams (tests)
+	discover   func(*discover.Deps)   // replaces cam discover's seams (tests)
 	sandboxErr error                  // doctor only: the sandbox guard refused the root
 }
 
@@ -138,7 +139,7 @@ type seams struct {
 	opener    func(url string) error
 	auto      *autostart.Env
 	doctor    func(*doctorDeps)
-	discover  func(*discoverDeps)
+	discover  func(*discover.Deps)
 }
 
 func run(ctx context.Context, argv []string, out, errw io.Writer, s *seams) int {

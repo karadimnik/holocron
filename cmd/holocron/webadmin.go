@@ -11,6 +11,7 @@ import (
 	"holocron/internal/app"
 	"holocron/internal/cli"
 	"holocron/internal/config"
+	"holocron/internal/discover"
 	"holocron/internal/secrets"
 	"holocron/internal/web"
 )
@@ -209,4 +210,34 @@ func (w webAdmin) Health(ctx context.Context, groups []string) (any, time.Time, 
 	}
 	rep, at, err := w.health.get(ctx, key, run)
 	return rep, at, err
+}
+
+// Discover is `holocron cam discover` without flags.
+func (w webAdmin) Discover(ctx context.Context) (*discover.Report, error) {
+	var out bytes.Buffer
+	e := w.fresh(&out)
+	return discover.Run(ctx, newDiscoverDeps(e), nil, e.paths.Cameras, nil)
+}
+
+// ApplyDiscovered writes changes as `cam discover --apply --save-macs` does, refusing one whose
+// camera (or, for an address, whose target) changed since the scan.
+func (w webAdmin) ApplyDiscovered(ctx context.Context, changes []discover.Change) ([]discover.Change, string, error) {
+	var out bytes.Buffer
+	e := w.fresh(&out)
+	written := 0
+	for i := range changes {
+		cams, err := app.LoadCameras(e.paths.Cameras)
+		if err != nil {
+			return nil, "", err
+		}
+		if !discover.StillApplies(cams.List, changes[i]) {
+			changes[i].Error = "the camera list changed since the scan; scan again"
+			continue
+		}
+		discover.Apply(e.paths.Cameras, changes[i:i+1], true, true)
+		if changes[i].Applied {
+			written++
+		}
+	}
+	return changes, webSettings{e: w.e}.reload(ctx, written), nil
 }

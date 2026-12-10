@@ -44,6 +44,7 @@ Branch `main`. Rules for agents are in AGENTS.md. Facts in the documents below c
 - [internal/host](internal/host/README.md): restart budget, stop classification, guarantees to tests table
 - [internal/osx](internal/osx/README.md): per-OS process lifetime, lock, registry, console events
 - [internal/status](internal/status/README.md): the status.json contract
+- [internal/discover](internal/discover/README.md): the network scan for cameras (`cam discover`, Settings)
 - [internal/ctlapi](internal/ctlapi/README.md): the supervisor's control API
 - [internal/web](internal/web/README.md): web app, roles, access table, Admin tab
 - [internal/config](internal/config/README.md): configuration and cameras.json types

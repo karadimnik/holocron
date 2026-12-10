@@ -26,7 +26,7 @@ view-only gate on the TLS listener, the WHEP exception, certificate handling) wa
     type Controller interface{ Name(); Status(ctx); Start(ctx, scope); Stop(ctx, scope); SetRecord(ctx, camera, on); Reload(ctx); TaskStates() }
 
 `APIController` uses `ctlapi.Dial(root)`:
-`GET /v1/state` (Status, task chips), `POST /v1/stop`, `POST /v1/cameras/{name}/record`, `POST /v1/reload` (the Admin tab's `POST /api/admin/reload`), with the request's actor and action id
+`GET /v1/state` (Status, task chips), `POST /v1/stop`, `POST /v1/cameras/{name}/record`, `POST /v1/reload` (the Admin tab's `POST /api/admin/discover`, `.../discover/fix` and `.../discover/macs` (`discover.go`: the scan of [internal/discover](../discover/README.md), one at a time, on the request's context; the two writes take only the changes of the last scan's report, kept in memory). `POST /api/admin/reload`), with the request's actor and action id
 in the headers. The choice is made per request and cached for 5 s (a start or a stop through `POST /api/control` expires it, so a Start right after a Stop is not refused as "already running"): the API controller when `<root>/_state/ctl.addr` answers within
 1 s, the API controller in its "stopped" form when it does not (Start runs `<holocron> up --detach` when
 `Launch` is set, otherwise answers 409 "start it with holocron up"; Stop, the record toggle and Reload answer 409).

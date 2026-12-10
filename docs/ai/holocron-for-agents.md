@@ -53,6 +53,7 @@ Why separate processes and one writer: [HLD](../../tasks/holocron/os-independent
 | [internal/clock](../../internal/clock/README.md) | the one time seam: UTC wall clock plus monotonic intervals, fakes |
 | [internal/config](../../internal/config/README.md) | types, defaults and validation of `holocron.config.json` and `cameras.json` ([KEYS.md](../../internal/config/KEYS.md)) |
 | [internal/ctlapi](../../internal/ctlapi/README.md) | the supervisor's loopback control endpoint and its client |
+| [internal/discover](../../internal/discover/README.md) | the network scan for cameras and its comparison with `cameras.json` (`cam discover`, Settings) |
 | [internal/ffmpeg](../../internal/ffmpeg/README.md) | recording argument vector (golden), version check (5.0+), child process, redacted output |
 | [internal/golden](../../internal/golden/doc.go) | tests that load `testdata/golden` (frozen outputs of the removed PowerShell product; provenance in [testdata/golden/README.md](../../testdata/golden/README.md)) |
 | [internal/host](../../internal/host/README.md) | supervisor restart budget, stop classification, window-close handling, auxiliary children |

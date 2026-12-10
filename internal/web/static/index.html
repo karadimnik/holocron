@@ -135,7 +135,7 @@
   <!-- ============== SETTINGS ============== -->
   <section data-tab="set" class="hide">
 
-    <div class="panel" style="margin-bottom:16px">
+    <div class="panel" id="camPanel" style="margin-bottom:16px">
       <header><h2>Cameras</h2><span class="muted" id="camCount"></span></header>
       <div class="row rowhead">
         <span>Name</span><span>Address</span><span>Stream</span><span>Record</span><span>Login</span><span></span>
@@ -150,6 +150,9 @@
         <div id="camNote" class="formnote"></div>
       </div>
     </div>
+
+    <!-- Filled by admin.js, which only an admin receives. -->
+    <div id="discoverPanel"></div>
 
     <div class="panel">
       <header><h2>Recording</h2></header>

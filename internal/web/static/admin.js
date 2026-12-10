@@ -827,6 +827,164 @@
         : "Fill both, or leave both blank to use the shared login (Admin tab).") + "</span></div>";
   }
 
+
+  // ---------------------------------------------------------------------------
+  // Settings: find cameras on the network (POST /api/admin/discover, internal/web/discover.go)
+  //
+  // The server keeps the report and writes its changes; the page names a camera, never an address.
+  // "Add" only puts a row in the camera list above: nothing is written until Save cameras.
+  // ---------------------------------------------------------------------------
+
+  let discovered = null; // the last scan's report
+  let discBusy = false;  // a scan or a write is in flight
+
+  const DISCOVER_STATE = {
+    known: ["good", "Known"], moved: ["warn", "Moved"], ambiguous: ["warn", "Ambiguous"], missing: ["crit", "Missing"],
+    unchecked: ["off", "Not checked"], new: ["good", "New"], open: ["off", "Not a camera"], fixed: ["good", "Address fixed"],
+  };
+
+  const deviceAddress = (d) => (d.port === 554 ? d.ip : d.ip + ":" + d.port);
+  const pendingChanges = (field) => (discovered ? discovered.changes.filter((c) => c.field === field && !c.applied) : []);
+
+  function discoverRow(state, name, address, mac, note, action) {
+    const [cls, text] = DISCOVER_STATE[state] || ["off", state];
+    return '<div class="drow"><div>' + chip(cls, text) + "</div><div>" + esc(name) + "</div><div>" + esc(address) +
+      '</div><div class="mono">' + esc(mac || "no hardware address") + "</div><div>" + action + "</div>" +
+      (note ? '<div class="dnote">' + esc(note) + "</div>" : "") + "</div>";
+  }
+
+  function renderDiscover() {
+    const dirty = camerasDirty();
+    const blocked = discBusy || dirty || rows === null;
+    const macs = pendingChanges("MAC");
+    el("discRun").disabled = discBusy;
+    el("discMacs").classList.toggle("hide", macs.length === 0);
+    el("discMacs").textContent = "Save hardware addresses (" + macs.length + ")";
+    el("discMacs").disabled = blocked;
+    if (!discovered) return;
+
+    const cameras = discovered.cameras.map((c) => {
+      const fix = c.state === "moved" && pendingChanges("IP").some((ch) => ch.camera === c.name);
+      const address = c.found ? c.address + " \u2192 " + c.found
+        : c.candidates ? c.address + " (answers at " + c.candidates.join(", ") + ")" : c.address;
+      const note = c.state === "moved" ? "" : (c.note || "").replace("run cam discover --save-macs", "use Save hardware addresses");
+      return discoverRow(c.state, c.name, address, c.mac, note, fix
+        ? '<button class="btn small" type="button" data-fix="' + esc(c.name) + '" aria-label="Fix the address of ' + esc(c.name) + '"' +
+          (blocked ? " disabled" : "") + ">Fix address</button>" : "");
+    });
+    // A camera's own device is already its row above.
+    const devices = discovered.devices.map((d, i) => {
+      if (d.state !== "new" && d.state !== "open") return "";
+      const address = deviceAddress(d);
+      const listed = (rows || []).some((row) => row.ip.trim() === address);
+      const action = d.state !== "new" ? "" : listed ? '<span class="muted">In the list above</span>'
+        : '<button class="btn small" type="button" data-add="' + i + '" aria-label="Add the camera at ' + esc(address) + '"' +
+          (discBusy || rows === null ? " disabled" : "") + ">Add</button>";
+      return discoverRow(d.state, d.suggested || "", address, d.mac, d.state === "open" ? "The port is open, but it does not speak RTSP." : "", action);
+    });
+
+    const fresh = discovered.devices.filter((d) => d.state === "new").length;
+    el("discCount").textContent = fresh + (fresh === 1 ? " new device" : " new devices");
+    const notes = (discovered.notes || []).map((n) => n.replace("pass --subnet", "use holocron cam discover --subnet")).concat(discovered.neighbourError
+      ? ["Hardware addresses are unknown (" + discovered.neighbourError + "): moved cameras cannot be followed."] : []);
+    if (!discovered.devices.length) notes.push("Nothing answered. On macOS, allow Holocron under System Settings > Privacy & Security > Local Network.");
+    if (dirty && (macs.length || pendingChanges("IP").length)) notes.push("Save or discard your camera changes before fixing addresses or saving hardware addresses.");
+    el("discRows").innerHTML = cameras.concat(devices).join("") + notes.map((n) => '<div class="dnote dfoot">' + esc(n) + "</div>").join("");
+  }
+
+  async function runDiscover() {
+    if (viewOnly || discBusy) return;
+    discBusy = true;
+    const started = Date.now();
+    const tick = () => note("discNote", "", "Scanning " + Math.floor((Date.now() - started) / 1000) + " s\u2026");
+    tick();
+    const ticker = setInterval(tick, 1000);
+    renderDiscover();
+    try {
+      const { ok, payload } = await sendJSON("POST", "api/admin/discover", {});
+      clearInterval(ticker);
+      if (!ok) {
+        note("discNote", "bad", payload.error || "The scan failed.");
+        return;
+      }
+      discovered = payload.report;
+      note("discNote", "good", "Scanned " + discovered.subnets.join(", ") + " in " + (discovered.durationMs / 1000).toFixed(1) + " s.");
+    } catch (err) {
+      note("discNote", "bad", "The server could not be reached: " + (err.message || err));
+    } finally {
+      clearInterval(ticker);
+      discBusy = false;
+      renderDiscover();
+    }
+  }
+
+  // writeDiscovered is Fix address and Save hardware addresses. The camera list is inert meanwhile
+  // and re-read afterwards, so a later save cannot put the old values back.
+  async function writeDiscovered(path, body) {
+    if (viewOnly || discBusy || camerasDirty()) return;
+    discBusy = true;
+    el("camPanel").inert = true;
+    renderDiscover();
+    try {
+      const { ok, payload } = await sendJSON("POST", path, body);
+      if (ok) {
+        for (const done of payload.changes) {
+          const change = discovered.changes.find((c) => c.camera === done.camera && c.field === done.field);
+          if (change) change.applied = true;
+          const camera = discovered.cameras.find((c) => c.name === done.camera);
+          if (camera && done.field === "IP") Object.assign(camera, { state: "fixed", address: done.to, found: "" });
+          if (camera && done.field === "MAC") camera.mac = done.to;
+        }
+      }
+      await loadCameras();
+      note("discNote", ok ? "good" : "bad", (ok ? payload.message : payload.error) || "The change failed.");
+      if (ok) poll();
+    } catch (err) {
+      note("discNote", "bad", "The server could not be reached: " + (err.message || err));
+    } finally {
+      discBusy = false;
+      el("camPanel").inert = viewOnly;
+      renderDiscover();
+    }
+  }
+
+  // addDiscovered puts a new device in the camera list as an unsaved row with its login fields open.
+  function addDiscovered(device) {
+    const row = { originalName: "", name: device.suggested, ip: deviceAddress(device), quality: "stream1", record: false,
+      mac: device.mac, loginUser: "", loginPassword: "", loginClear: false };
+    rows.push(row);
+    openLogins.add(row);
+    rowErrors = [];
+    renderCameraRows();
+    note("camNote", "", "Added " + row.name + ". Check the stream, type its login (blank uses the shared one), turn Record on, then Save cameras.");
+    const field = el("setRows").querySelector('input[data-row="' + (rows.length - 1) + '"][data-key="loginUser"]');
+    if (field) field.focus();
+  }
+
+  el("discoverPanel").innerHTML = `
+  <div class="panel" style="margin-bottom:16px">
+    <header><h2>Find cameras on the network</h2><span class="muted" id="discCount"></span></header>
+    <div class="formfoot">
+      <p class="muted disc-help">Scans your home network for devices that answer on the RTSP port. The scan cannot learn a camera's stream name or login: check the stream and type the login when you add one.</p>
+      <div class="actions">
+        <button class="btn" id="discRun" type="button">Discover</button>
+        <button class="btn hide" id="discMacs" type="button">Save hardware addresses</button>
+      </div>
+      <div id="discNote" class="formnote" role="status" aria-live="polite"></div>
+    </div>
+    <div id="discRows"></div>
+  </div>`;
+
+  el("discRun").onclick = runDiscover;
+  el("discMacs").onclick = () => writeDiscovered("api/admin/discover/macs", {});
+  el("discRows").onclick = (event) => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    if (button.dataset.fix !== undefined) writeDiscovered("api/admin/discover/fix", { camera: button.dataset.fix });
+    if (button.dataset.add !== undefined) addDiscovered(discovered.devices[Number(button.dataset.add)]);
+  };
+
   window.Admin = { show, status, online, startOnline };
   window.Admin.cameraLoginForm = cameraLoginForm;
+  window.Admin.renderDiscover = renderDiscover;
 })();

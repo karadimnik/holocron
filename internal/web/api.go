@@ -90,6 +90,9 @@ type API struct {
 	footageCache *archive.Cache
 	footageOnce  sync.Once
 
+	// discovery is the Settings screen's network scan (discover.go).
+	discovery discoverState
+
 	// live is the live-view session table, created on first use (live.go).
 	live     *liveHub
 	liveOnce sync.Once

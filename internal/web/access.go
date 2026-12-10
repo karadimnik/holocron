@@ -76,6 +76,9 @@ var routeAccess = map[string]access{
 	"POST /api/admin/users/unlock":   accessAdmin,
 	"GET /api/admin/camera-login":    accessAdmin,
 	"POST /api/admin/camera-login":   accessAdmin,
+	"POST /api/admin/discover":       accessAdmin, // scans the LAN (discover.go)
+	"POST /api/admin/discover/fix":   accessAdmin,
+	"POST /api/admin/discover/macs":  accessAdmin,
 	"GET /api/admin/tls":             accessAdmin,
 	"GET /api/admin/tls/ca.crt":      accessAdmin,
 	"POST /api/admin/tls/rotate":     accessAdmin,

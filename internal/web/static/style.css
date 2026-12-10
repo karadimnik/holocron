@@ -186,6 +186,15 @@ footer.appver{margin-top:10px;color:var(--ink-3);font-size:12px}
 .row .loginbtn{background:none;border:0;color:var(--ink-2);padding:2px 0;text-decoration:underline}
 .linkbtn{background:none;border:0;color:#f09a9a;padding:4px 6px}
 .linkbtn:hover{text-decoration:underline}
+.drow{display:grid;grid-template-columns:130px 1fr 1.6fr 150px 110px;gap:10px;align-items:center;padding:8px var(--pad);border-top:1px solid var(--line-soft);font-size:13px}
+.drow>div{min-width:0;overflow-wrap:anywhere}
+.drow .mono{font-size:12px;color:var(--ink-3)}
+.drow .dnote{grid-column:1/-1}
+.dnote{font-size:12px;color:var(--ink-3)}
+.dfoot{padding:8px var(--pad);border-top:1px solid var(--line-soft)}
+#discNote{white-space:pre-line}
+.disc-help{margin:0;font-size:12px}
+@media(max-width:760px){.drow{grid-template-columns:1fr;gap:4px}.drow .btn{min-height:44px}}
 .formfoot{padding:12px var(--pad);display:grid;gap:10px}
 .formnote{font-size:12px;color:var(--ink-3);align-self:center}
 .formnote.bad{color:#f09a9a}

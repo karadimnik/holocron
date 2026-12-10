@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"holocron/internal/cli"
+	"holocron/internal/discover"
 )
 
 // fakeTools is AdminTools with canned answers; it remembers what it was asked (never a value).
@@ -21,6 +22,9 @@ type fakeTools struct {
 	calls []string
 	user  string // what SetCameraLogin received, for the leak scan's positive control
 	pass  string
+
+	scanning chan struct{} // when set, Discover waits on it (the one-scan-at-a-time test)
+	scanErr  error
 }
 
 func (f *fakeTools) note(s string) {
@@ -613,4 +617,28 @@ func TestAdminAccountChangesAreLoggedWithTheClientAddress(t *testing.T) {
 	if strings.Contains(text, "ip=local") {
 		t.Errorf("a web change was logged as local:\n%s", text)
 	}
+}
+
+func (f *fakeTools) Discover(context.Context) (*discover.Report, error) {
+	f.note("scan")
+	if f.scanning != nil {
+		f.scanning <- struct{}{}
+		<-f.scanning
+	}
+	if f.scanErr != nil {
+		return nil, f.scanErr
+	}
+	return &discover.Report{Schema: 1, Subnets: []string{"192.168.1.0/24"}, Changes: []discover.Change{
+		{Camera: "Front Door", Field: "IP", From: "192.168.1.50", To: "192.168.1.77"},
+		{Camera: "Garage", Field: "MAC", To: "aa:bb:cc:dd:ee:02"},
+		{Camera: "Yard", Field: "MAC", To: "aa:bb:cc:dd:ee:03"},
+	}}, nil
+}
+
+func (f *fakeTools) ApplyDiscovered(_ context.Context, changes []discover.Change) ([]discover.Change, string, error) {
+	for i := range changes {
+		f.note("write " + changes[i].Camera + " " + changes[i].Field + " " + changes[i].To)
+		changes[i].Applied = true
+	}
+	return changes, "Saved.", nil
 }

@@ -75,3 +75,33 @@ func TestCameraLoginNoteIsALiveRegionThatKeepsItsLines(t *testing.T) {
 		t.Error("style.css: the camera login note runs its lines together")
 	}
 }
+
+// The Settings screen's scan: its three actions call the three routes with no address of the page's
+// own, a write waits for unsaved camera edits, and the panel is gone on a view-only address.
+func TestDiscoverPanelActions(t *testing.T) {
+	js, err := staticFiles.ReadFile("static/admin.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`sendJSON("POST", "api/admin/discover", {})`,
+		`writeDiscovered("api/admin/discover/fix", { camera: button.dataset.fix })`,
+		`writeDiscovered("api/admin/discover/macs", {})`,
+		`if (button.dataset.add !== undefined) addDiscovered(`,
+		`if (viewOnly || discBusy || camerasDirty()) return;`,
+		"cannot learn a camera's stream name or login",
+	} {
+		if !strings.Contains(string(js), want) {
+			t.Errorf("admin.js lost %q", want)
+		}
+	}
+	app, _ := staticFiles.ReadFile("static/app.js")
+	for _, want := range []string{`el("discoverPanel").classList.toggle("hide", viewOnly)`, `delete row.mac`} {
+		if !strings.Contains(string(app), want) {
+			t.Errorf("app.js lost %q", want)
+		}
+	}
+	if !strings.Contains(string(js), "cannot learn a camera's stream name or login") {
+		t.Error("the page no longer says what the scan cannot learn")
+	}
+}
