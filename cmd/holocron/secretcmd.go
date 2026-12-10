@@ -51,14 +51,10 @@ func cmdSecretSet(ctx context.Context, e *env) error {
 	if err := storeSecret(e, pos[0], value); err != nil {
 		return err
 	}
-	if isCameraLogin(pos[0]) {
+	if secrets.IsCameraLoginName(pos[0]) {
 		fmt.Fprintln(e.out, loginChangeNote(e))
 	}
 	return nil
-}
-
-func isCameraLogin(name string) bool {
-	return name == secrets.CameraUserName || name == secrets.CameraPasswordName
 }
 
 // loginChangeNote says when a changed camera login takes effect. The relay and live children get it
@@ -112,7 +108,7 @@ func cmdSecretDelete(ctx context.Context, e *env) error {
 		return failed("%s: %v", pos[0], err)
 	}
 	fmt.Fprintf(e.out, "deleted %s (%s store)\n", pos[0], p.Backend())
-	if isCameraLogin(pos[0]) {
+	if secrets.IsCameraLoginName(pos[0]) {
 		fmt.Fprintln(e.out, loginChangeNote(e))
 	}
 	return nil

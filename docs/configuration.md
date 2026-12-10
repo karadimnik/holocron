@@ -124,7 +124,7 @@ These four groups are objects in `holocron.config.json`; their sub-keys are came
 | `logging.level` | `info` | The default log level: error, warn, info, debug or trace. `HOLOCRON_LOG`, `-v` and `-vv` override it for one run; `holocron log level` changes it in a running supervisor. |
 | `logging.levels` | `{}` | Per-component levels, e.g. `holocron config set logging.levels.supervisor debug`. |
 | `alerts.*` | see KEYS.md | Channels and delivery of the alerts: `queueSize`, `timeoutSeconds`, `minRepeatSeconds`, `retryBackoffSeconds`, `newNetwork` (off by default; `true` raises alert 142 when a sign-in session is used from a new address), `webhook.*`, `push.*`, `desktop.enabled`, `eventlog.enabled`. What each channel does: [alerts.md](alerts.md). |
-| `secrets.backend` | `auto` | Where the camera login is stored: `auto` (Windows: the Credential Manager when it answers, else the file; Linux and macOS: the file), `keyring`, `file` or `env` (`HOLOCRON_CAMERA_USER` and `HOLOCRON_CAMERA_PASSWORD`) (CONFIRMED: internal/secrets/open.go, internal/app/credentials.go). Set the login with `holocron secret set camera.user` and `camera.password`; a running system needs a restart to use a new login (`holocron restart --detach`), which the command says. |
+| `secrets.backend` | `auto` | Where the camera login is stored: `auto` (Windows: the Credential Manager when it answers, else the file; Linux and macOS: the file), `keyring`, `file` or `env` (`HOLOCRON_CAMERA_USER` and `HOLOCRON_CAMERA_PASSWORD`) (CONFIRMED: internal/secrets/open.go, internal/app/credentials.go). Set the shared login with `holocron secret set camera.user` and `camera.password` (a camera may have [its own](#a-cameras-own-login)); a running system needs a restart to use a new login (`holocron restart --detach`), which the command says. |
 | `secrets.file`, `secrets.keyFile` | `""` | The file backend's encrypted store and its owner-only key file; empty means `secrets.enc` and `secrets.key` in the auth folder (the key may come from `HOLOCRON_SECRET_KEY` instead). Changing one does not move a stored login. |
 | `web.enabled` | `true` | `holocron up` starts the web app (false: recorder only). |
 | `web.listen` | `127.0.0.1:8787` | The web app's loopback listener. A non-loopback address needs `CAMUI_TOKEN` of 16 or more characters, is served over plain HTTP, and `holocron doctor` warns about it (`web.listen`); prefer `web.tlsListen` for other devices. |
@@ -135,9 +135,17 @@ These four groups are objects in `holocron.config.json`; their sub-keys are came
 
 ## The camera list
 
-`cameras.json` is a separate file with its own schema - see [KEYS.md](../internal/config/KEYS.md#camerasjson). Edit it with `holocron cam add|set|remove|enable|disable` (validated, written atomically); the web app's Settings screen edits it too: add, remove, rename, change the IP, the stream and the record flag. The supervisor picks up a change within `ReconcileSeconds`.
+`cameras.json` is a separate file with its own schema - see [KEYS.md](../internal/config/KEYS.md#camerasjson). Edit it with `holocron cam add|set|remove|enable|disable` (validated, written atomically); the web app's Settings screen edits it too: add, remove, rename, change the IP, the stream and the record flag, and a camera's own login (kept in the secrets store, not in this file). The supervisor picks up a change within `ReconcileSeconds`.
 
 A camera may carry its hardware address as `MAC` (optional, `aa:bb:cc:dd:ee:ff`): `holocron cam add --mac` and `holocron cam set --mac` set it (dashes and upper case are accepted and stored in that form; `--mac ""` removes it), `cam list` and `cam show` print it. Recording does not use it; a camera without it behaves exactly as before. The Settings screen does not show it and keeps it when it saves.
+
+### A camera's own login
+
+Every camera uses the shared login (`camera.user` and `camera.password`, or `HOLOCRON_CAMERA_USER` and `HOLOCRON_CAMERA_PASSWORD`) unless it has its own. Give it one in the Settings screen (**Change** in the camera's row) or with `holocron cam set "Front Door" --login`, which reads the user name and then the password from standard input; `--shared-login` removes it. A camera's own login wins over the shared one, wherever the shared one comes from. The shared login stays required: the supervisor refuses to start without it, even when every camera has its own.
+
+It is stored only in the secrets store, never in `cameras.json` or `holocron.config.json`, under `camera.<key>.user` and `camera.<key>.password`. `<key>` is the camera name lowercased with only its letters and digits kept (`Front Door` is `frontdoor`); a name with none, or a very long one, gets `id-` and a hash (`holocron cam show` prints the two names). `holocron secret set` and `secret delete` work on these names too. Both names must be stored: with only one the camera uses the shared login, which `holocron doctor` warns about. With the `env` backend the variables are `HOLOCRON_SECRET_CAMERA_<KEY>_USER` and `HOLOCRON_SECRET_CAMERA_<KEY>_PASSWORD`.
+
+Renaming a camera (`holocron cam set --name`, or Settings) moves its login to the new name's key and removing it (`holocron cam remove`, or Settings) deletes it. A rename or removal done by editing `cameras.json` by hand leaves the stored login behind; `doctor` names it. As with the shared login, a running system uses a changed login only after `holocron restart --detach` (CONFIRMED: internal/app/cameralogins.go, internal/app/credentials.go).
 
 ### Find cameras on the network
 

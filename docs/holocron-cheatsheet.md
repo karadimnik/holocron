@@ -14,7 +14,7 @@ One page of lookups. First time here: [holocron-quickstart.md](holocron-quicksta
 | the same check without a terminal | the web app's Admin tab, **Health** section (admin only; the same document as `holocron doctor --json`, fixes with a Copy button) |
 | only the problems / one group / for a script | `holocron doctor --quiet` / `holocron doctor --group recording` / `holocron doctor --json` |
 | add a camera (records at once with `--record`) | `holocron cam add --name Garage --ip 192.168.1.50:8554 --record` |
-| remove a camera (recordings stay) | `holocron cam remove Garage` |
+| remove a camera (recordings stay; its own login is deleted) | `holocron cam remove Garage` |
 | record / stop recording one camera | `holocron cam enable Garage` / `holocron cam disable Garage` |
 | record / stop recording all cameras | `holocron cam enable all` / `holocron cam disable all` |
 | change a camera's address or stream | `holocron cam set Garage --ip 192.168.1.50 --quality stream2` |
@@ -42,7 +42,8 @@ One page of lookups. First time here: [holocron-quickstart.md](holocron-quicksta
 | tell Holocron the reverse proxy (tailscale serve + nginx) so tailnet visitors are told apart from the LAN | `holocron config set web.trustedProxy 127.0.0.2`, then `holocron restart --detach` ([how-to](ui.md#how-to-tailscale-serve-in-front-of-nginx-in-front-of-holocron)) |
 | show the CA to install on a phone / export it | `holocron tls ca` / `holocron tls print --out ca.crt` |
 | show the remote CA (web.remoteHost) to install on a phone, at home only | `holocron tls ca --remote` |
-| store the camera login (a running system needs `holocron restart --detach` to use a new one; the command says so) | `holocron secret set camera.user`, `holocron secret set camera.password` |
+| store the shared camera login (a running system needs `holocron restart --detach` to use a new one; the command says so) | `holocron secret set camera.user`, `holocron secret set camera.password` |
+| give one camera its own login (user name, then password, on standard input) / back to the shared one | `holocron cam set Garage --login` / `holocron cam set Garage --shared-login` |
 | take the login from the old PowerShell system's `camera_creds.xml` (Windows only; the file is left untouched) | `holocron secret import --from C:\old\camera_creds.xml` |
 | list stored secret names (never values) | `holocron secret list` |
 | start at logon: install / status / off / on / remove | `holocron install`, `holocron autostart status`, `holocron autostart disable`, `holocron autostart enable`, `holocron uninstall` |
@@ -87,7 +88,7 @@ Windows paths are shown. On Linux and macOS the configuration folder is as in th
 | recordings, filed days (the local date in the file name; never write here by hand) | `<root>\<Camera_Name>\YYYY-MM-DD\<Camera_Name>_YYYYMMDD_HHMMSS+hhmm.mkv` | the mover (`MoveToDayFolders`), `archive migrate`; undone by `archive flatten` |
 | web users, sessions, relay and live secrets | `%LOCALAPPDATA%\IPCCTV\camui\auth` (`users.json`, `sessions.json`, `signins.json`, `relay_api_secret.txt`, `live_view_secret.txt`) | web role, supervisor; never open or copy them |
 | local CA and server certificate | `%LOCALAPPDATA%\IPCCTV\tls` (`ca.crt`, `ca.key`, `leaf.crt`, `leaf.key`; with web.remoteHost also `ca-remote.crt`, `ca-remote.key`, `leaf-remote.crt`, `leaf-remote.key`) | `tls ca`, `tls ca --remote`, first HTTPS start |
-| camera login | Windows Credential Manager (`holocron/camera.user`, `holocron/camera.password`); file backend: `secrets.enc` + `secrets.key` in the auth folder | `secret set`, `secret import` |
+| camera logins | Windows Credential Manager (`holocron/camera.user`, `holocron/camera.password`; a camera's own: `holocron/camera.<key>.user`, `.password`); file backend: `secrets.enc` + `secrets.key` in the auth folder | `secret set`, `secret import` |
 | relay and live MediaMTX config | `RestreamerConfigPath`, `LiveConfigPath` (default `C:\mediamtx\mediamtx.yml`, `mediamtx-live.yml`) | the supervisor generates them |
 
 ## Ports

@@ -34,7 +34,7 @@ func TestPutCamerasNoChangeWritesNothing(t *testing.T) {
 	n, err := PutCameras(p, []CameraRow{
 		{OriginalName: "Front", Name: "Front", IP: "192.0.2.10", Record: true},
 		{OriginalName: "Back", Name: "Back", IP: "192.0.2.11", Quality: "stream2"},
-	})
+	}, nil)
 	if err != nil || n != 0 || read(t, p) != camsFile {
 		t.Fatalf("%d %v\n%s", n, err, read(t, p))
 	}
@@ -46,7 +46,7 @@ func TestPutCamerasEditKeepsBOMAndUnknownFields(t *testing.T) {
 		{OriginalName: "Back", Name: "Back door", IP: "cam.lan:8554", Quality: "stream1", Record: true},
 		{OriginalName: "Front", Name: "Front", IP: "192.0.2.10", Record: true},
 		{Name: "Garage", IP: "192.0.2.12"},
-	})
+	}, nil)
 	if err != nil || n != 2 { // Back edited, Garage added; the reordering is covered by those
 		t.Fatalf("%d %v", n, err)
 	}
@@ -59,7 +59,7 @@ func TestPutCamerasEditKeepsBOMAndUnknownFields(t *testing.T) {
 		t.Fatalf("%+v %v", c, err)
 	}
 	// removing one
-	n, err = PutCameras(p, []CameraRow{{OriginalName: "Front", Name: "Front", IP: "192.0.2.10", Record: true}})
+	n, err = PutCameras(p, []CameraRow{{OriginalName: "Front", Name: "Front", IP: "192.0.2.10", Record: true}}, nil)
 	if err != nil || n != 2 {
 		t.Fatalf("removal of two: %d %v", n, err)
 	}
@@ -71,7 +71,7 @@ func TestPutCamerasEditKeepsBOMAndUnknownFields(t *testing.T) {
 	n, err = PutCameras(p2, []CameraRow{
 		{OriginalName: "Back", Name: "Back", IP: "192.0.2.11", Quality: "stream2"},
 		{OriginalName: "Front", Name: "Front", IP: "192.0.2.10", Record: true},
-	})
+	}, nil)
 	if err != nil || n != 1 || read(t, p2) == camsFile {
 		t.Errorf("reorder: %d %v", n, err)
 	}
@@ -98,7 +98,7 @@ func TestPutCamerasRefusalsLeaveTheFileByteIdentical(t *testing.T) {
 		{"original twice", []CameraRow{ok, ok}, 1, "name"},
 	} {
 		p := camsPath(t)
-		n, err := PutCameras(p, c.rows)
+		n, err := PutCameras(p, c.rows, nil)
 		var inv *InvalidRows
 		if !errors.As(err, &inv) || !errors.Is(err, cli.ErrRefused) || n != 0 {
 			t.Errorf("%s: %d %v", c.name, n, err)

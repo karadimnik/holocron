@@ -7,7 +7,7 @@ import (
 	"holocron/internal/config"
 )
 
-// CameraLogin returns the single login every camera shares.
+// CameraLogin returns the shared login (a camera may have its own: CameraLoginNames).
 func CameraLogin(p Provider) (user, password string, err error) {
 	user, err = p.Get(CameraUserName)
 	if err == nil {
@@ -23,8 +23,9 @@ func CameraLogin(p Provider) (user, password string, err error) {
 	return user, password, nil
 }
 
-// CameraCredentialSource has the method set of relay.CredentialSource (not imported here); every
-// camera gets the same login.
+// CameraCredentialSource has the method set of relay.CredentialSource (not imported here) and
+// gives every camera the shared login; the product's source, which knows the cameras' own logins,
+// is app.Credentials.
 type CameraCredentialSource struct{ P Provider }
 
 func (s CameraCredentialSource) CameraCredential(_ config.Camera) (user, password string, err error) {

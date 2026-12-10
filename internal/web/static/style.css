@@ -165,7 +165,7 @@ footer.appver{margin-top:10px;color:var(--ink-3);font-size:12px}
 .field.bad input,.field.bad select{border-color:var(--critical)}
 .field.bad .hint{color:#f09a9a}
 
-.row{display:grid;grid-template-columns:1.4fr 1fr .8fr 96px 86px;gap:10px;align-items:center;
+.row{display:grid;grid-template-columns:1.4fr 1fr .8fr 96px minmax(130px,1fr) 86px;gap:10px;align-items:center;
   padding:11px var(--pad);border-bottom:1px solid var(--line-soft)}
 .row:last-of-type{border-bottom:0}
 /* min-width:0 only. Forcing display:block here also hit .tglwrap, whose flex
@@ -179,6 +179,11 @@ footer.appver{margin-top:10px;color:var(--ink-3);font-size:12px}
 .row input.bad,.row select.bad{border-color:var(--critical)}
 .rowhead{color:var(--ink-3);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
 .row .rowerr{grid-column:1/-1;color:#f09a9a;font-size:11px}
+.row .loginstate{font-size:12px;color:var(--ink-3);display:block}
+.row .loginform{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.row .loginform label{display:grid;gap:4px;font-size:12px;color:var(--ink-2);flex:1 1 180px;max-width:280px}
+.row .loginform .hint{flex-basis:100%;font-size:11px;color:var(--ink-3)}
+.row .loginbtn{background:none;border:0;color:var(--ink-2);padding:2px 0;text-decoration:underline}
 .linkbtn{background:none;border:0;color:#f09a9a;padding:4px 6px}
 .linkbtn:hover{text-decoration:underline}
 .formfoot{padding:12px var(--pad);display:grid;gap:10px}
@@ -299,7 +304,8 @@ dialog p{margin:0;color:var(--ink-2)}
   .row>*[data-label]::before{content:attr(data-label);display:block;font-size:11px;
     color:var(--ink-3);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px}
   .row .tglwrap{justify-content:flex-start}
-  .row .linkbtn{justify-self:start;padding:8px 0;min-height:44px}
+  .row .linkbtn,.row .loginbtn{justify-self:start;padding:8px 0;min-height:44px}
+  .row .loginform label{max-width:none}
   .field{max-width:none}
 
   /* Tap targets. A 40x22 switch is comfortably clickable with a mouse and
@@ -433,6 +439,7 @@ body.authpage{display:grid;place-items:center;min-height:100vh;padding:18px}
 .akeys .hint{display:block;font-size:11px;color:var(--ink-3);margin-top:4px}
 .akeys .formnote{display:block;margin-top:4px}
 #aCamNote{white-space:pre-line}
+#camNote{white-space:pre-line}
 .awarn{color:#f0c27a !important}
 .abreak{word-break:break-all}
 .acheck{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ink-2)}

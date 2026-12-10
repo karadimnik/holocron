@@ -85,8 +85,23 @@ func (envProvider) Delete(name string) error {
 	return ErrReadOnly
 }
 
+// ownCameraLogin maps camera_<key>_user and camera_<key>_password back to the dotted names of a
+// camera's own login (a "_" inside the key was a "-").
+func ownCameraLogin(n string) string {
+	rest, ok := strings.CutPrefix(n, "camera_")
+	if !ok {
+		return n
+	}
+	for _, field := range []string{"user", "password"} {
+		if key, ok := strings.CutSuffix(rest, "_"+field); ok && key != "" {
+			return "camera." + strings.ReplaceAll(key, "_", "-") + "." + field
+		}
+	}
+	return n
+}
+
 // List returns the names of the set variables. The variable form cannot tell "." from "_", so a
-// variable lists as its lower-cased name with "_" (camera_user), except the two camera names.
+// variable lists as its lower-cased name with "_" (push_token), except the camera login names.
 func (e envProvider) List() ([]string, error) {
 	seen := map[string]bool{}
 	for k := range e.vars() {
@@ -102,6 +117,8 @@ func (e envProvider) List() ([]string, error) {
 				n = CameraUserName
 			case "camera_password":
 				n = CameraPasswordName
+			default:
+				n = ownCameraLogin(n)
 			}
 			if ValidName(n) {
 				seen[n] = true

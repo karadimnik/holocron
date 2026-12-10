@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -32,11 +33,34 @@ const (
 	BackendEnv     = "env"
 )
 
-// Names of the camera login, shared by every camera (camera_creds.xml held one login).
+// Names of the shared camera login (camera_creds.xml held one login): every camera without its own
+// login (CameraLoginNames) uses it.
 const (
 	CameraUserName     = "camera.user"
 	CameraPasswordName = "camera.password"
 )
+
+// MaxCameraKeyLen keeps a camera's secret names within MaxNameLen.
+const MaxCameraKeyLen = MaxNameLen - len("camera..password")
+
+// CameraLoginNames are the names of one camera's own login: camera.<key>.user and
+// camera.<key>.password. key is [a-z0-9-], at most MaxCameraKeyLen.
+func CameraLoginNames(key string) (user, password string) {
+	return "camera." + key + ".user", "camera." + key + ".password"
+}
+
+// IsCameraLoginName reports whether name is part of the shared or of a camera's own login.
+func IsCameraLoginName(name string) bool {
+	if name == CameraUserName || name == CameraPasswordName {
+		return true
+	}
+	rest, ok := strings.CutPrefix(name, "camera.")
+	if !ok {
+		return false
+	}
+	key, field, ok := strings.Cut(rest, ".")
+	return ok && key != "" && (field == "user" || field == "password")
+}
 
 // Provider is a store of named secrets. Safe for concurrent use.
 type Provider interface {

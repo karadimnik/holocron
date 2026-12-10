@@ -16,7 +16,9 @@ type Provider interface {
 }
 func Open(cfg Config) (Provider, error)                    // selects by cfg.Backend, wraps with cfg.Redactor
 func WithRedactor(p Provider, r Redactor) Provider         // Redactor = interface{ Register(string) } (*logx.Redactor)
-func CameraLogin(p Provider) (user, password string, err error)   // names camera.user / camera.password
+func CameraLogin(p Provider) (user, password string, err error)   // the shared login: camera.user / camera.password
+func CameraLoginNames(key string) (user, password string)   // one camera's own: camera.<key>.user / .password
+func IsCameraLoginName(name string) bool
 func CredentialSource(p Provider) CameraCredentialSource   // method set of relay.CredentialSource (not imported)
 func Lookup(p Provider) func(name string) (string, bool)   // alerts.SecretLookup
 func ImportLegacyCameraCreds(ctx, path string, dst Provider) error   // Windows; ErrUnsupported elsewhere
@@ -26,6 +28,14 @@ Names are `[a-z0-9._-]{1,64}`; values are 1 to 4096 bytes of UTF-8. Errors: `Err
 `ErrUnsupported`, `ErrInvalidName`, `ErrInvalidValue`, `ErrAuth` (tampered file or wrong key), `ErrFormat`,
 `ErrNoKey`. No error text carries a value. Every successful `Get` and `Put` registers the value with
 `Config.Redactor`, so a secret that was read is masked in every later log record.
+
+## Camera logins
+
+`camera.user` and `camera.password` are the shared login. A camera may have its own under `camera.<key>.user` and
+`camera.<key>.password`, where `<key>` is the camera's relay path name (letters and digits, lowercased) or `id-<hash>`
+(`app.CameraLoginKey`); it counts only when both are stored. `app.Credentials.CameraCredential` picks it, else the
+shared login; `app.Logins` keeps it with its camera through a rename or removal. Nothing of a login is in
+`cameras.json`.
 
 ## Config keys (the `secrets` section; read by the config package)
 
@@ -45,7 +55,7 @@ An explicit `keyring` on Linux or macOS returns `ErrUnsupported`.
 ## Backends
 
 **env** (containers, tests): read-only. Name `a.b-c` reads `HOLOCRON_SECRET_A_B_C` (upper-cased, `.` and `-` to
-`_`); `camera.user` and `camera.password` also read `HOLOCRON_CAMERA_USER` / `HOLOCRON_CAMERA_PASSWORD`.
+`_`; a camera's own login is listed under its dotted names again); `camera.user` and `camera.password` also read `HOLOCRON_CAMERA_USER` / `HOLOCRON_CAMERA_PASSWORD`.
 `Put`/`Delete` return `ErrReadOnly`. The name `key` is reserved (`HOLOCRON_SECRET_KEY` is the file backend's key and
 is never served). `List` cannot tell `.` from `_`, so it reports `push_token` for `HOLOCRON_SECRET_PUSH_TOKEN`.
 

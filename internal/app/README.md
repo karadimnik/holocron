@@ -26,7 +26,9 @@ Production wiring of holocron, shared by the command line (`cmd/holocron`) and t
     Paths.AuxFile() = <state>/webchild.json (the host's own children: the web role), Paths.WebStopFile() = <state>/web.stop; HostOptions.NoWeb
     func Running / WaitRunning                                     // status.Verdict; a fresh heartbeat after the start (G10)
 
-The camera login: the two environment variables when both are set, else the secrets store (`secrets.CameraLogin`); the store is
-opened on first use and every value read is registered with the logger's redactor.
+The camera login (`Credentials`): a camera's own, stored as `camera.<key>.user` and `.password` (`cameralogins.go`), else the
+shared one: the two environment variables when both are set, else the secrets store (`secrets.CameraLogin`); the store is
+opened on first use and every value read is registered with the logger's redactor. `SetCamera`, `RemoveCamera` and
+`PutCameras` take a `*Logins`, through which a camera's own login follows a rename, goes with a removal and is set or cleared.
 With `RelayExternal` (the shadow, docs/shadow.md) the login is still required at start but never used: every camera with a relay
 path reads the external relay (`TestShadowRigSurvivesARelayThatIsGoneAndRecovers` proves the vector, the backoff and the recovery).

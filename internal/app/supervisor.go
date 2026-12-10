@@ -94,7 +94,7 @@ func NewSupervisor(o Options) (*SupervisorRole, error) {
 		Source:      rootSource{FileSource: supervise.FileSource{ConfigPath: p.Config, CamerasPath: p.Cameras, Platform: o.Platform}, root: p.Root},
 		Platform:    o.Platform,
 		Alerts:      supAlerts{disp},
-		Credentials: relaySource{creds},
+		Credentials: creds,
 		Logs:        lg,
 		Redactor:    lg.Redactor(),
 		Events:      ring,

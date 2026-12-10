@@ -108,7 +108,7 @@ type rig struct {
 	extraEnv  map[string]string // more variables the commands see
 }
 
-const rigConfig = "\xef\xbb\xbf{\n    \"SegmentSeconds\":  60,\n    \"HealthStripHeightPx\":  -1,\n    \"Unknown\":  {\"x\": 1},\n    \"StopTimeoutSeconds\":  1,\n    \"alerts\": {\"desktop\": {\"enabled\": false}, \"eventlog\": {\"enabled\": false}},\n    \"web\": {\"authDir\": \"%AUTH%\", \"listen\": \"127.0.0.1:18821\"}\n}\n"
+const rigConfig = "\xef\xbb\xbf{\n    \"SegmentSeconds\":  60,\n    \"HealthStripHeightPx\":  -1,\n    \"Unknown\":  {\"x\": 1},\n    \"StopTimeoutSeconds\":  1,\n    \"alerts\": {\"desktop\": {\"enabled\": false}, \"eventlog\": {\"enabled\": false}},\n    \"secrets\": {\"backend\": \"file\", \"file\": \"%AUTH%/rig.enc\", \"keyFile\": \"%AUTH%/rig.key\"},\n    \"web\": {\"authDir\": \"%AUTH%\", \"listen\": \"127.0.0.1:18821\"}\n}\n"
 const rigCameras = "\xef\xbb\xbf[{\"Name\":\"Front\",\"IP\":\"192.0.2.10\",\"Record\":true,\"Note\":\"kept\"},{\"Name\":\"Back\",\"IP\":\"192.0.2.11\",\"Record\":false}]"
 
 func newRig(t *testing.T) *rig {
@@ -125,7 +125,7 @@ func newRig(t *testing.T) *rig {
 			return f.Name(), func() { os.Remove(f.Name()) }, nil
 		}}
 	os.MkdirAll(filepath.Dir(r.cfg), 0o755)
-	os.WriteFile(r.cfg, []byte(strings.Replace(rigConfig, "%AUTH%", filepath.ToSlash(filepath.Join(dir, "auth")), 1)), 0o644)
+	os.WriteFile(r.cfg, []byte(strings.ReplaceAll(rigConfig, "%AUTH%", filepath.ToSlash(filepath.Join(dir, "auth")))), 0o644)
 	os.WriteFile(r.cameras(), []byte(rigCameras), 0o644)
 	return r
 }

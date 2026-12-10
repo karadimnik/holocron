@@ -54,7 +54,7 @@ var editableRules = map[string]string{
 }
 
 // storeWarning is said for every key that decides where the camera login is stored.
-const storeWarning = "Changing this does not move the stored camera login: the login stays where it is, and with a wrong value the recorder finds none (holocron secret set camera.user and camera.password store it again)."
+const storeWarning = "Changing this does not move the stored camera logins: they stay where they are, and with a wrong value the recorder finds none (holocron secret set camera.user and camera.password store the shared one again, holocron cam set <name> --login a camera's own)."
 
 // KeyInfo is one editable key as the Admin tab lists it.
 type KeyInfo struct {

@@ -65,8 +65,9 @@
   </div>
 
   <div class="panel apanel">
-    <header><h2>Camera login</h2><span class="muted" id="aCamStore"></span></header>
+    <header><h2>Shared camera login</h2><span class="muted" id="aCamStore"></span></header>
     <div class="form">
+      <p class="hint">Every camera that has no login of its own (Settings, Cameras) uses this one.</p>
       <p id="aCamState" class="hint"></p>
       <form id="aCamForm" class="aform" autocomplete="off">
         <div class="field"><label for="aCamUser">Camera user name</label><input id="aCamUser" autocomplete="off" spellcheck="false">
@@ -810,5 +811,22 @@
     loadAutostart();
   }
 
+  // cameraLoginForm is a Settings camera row's two write-only login fields (app.js renders the
+  // rows and handles them); stored is what the camera has now.
+  function cameraLoginForm(row, i, stored, bad) {
+    const has = stored === "own" || stored === "half";
+    return '<div class="loginform">' +
+      '<label>Camera user name<input class="' + bad + '" data-row="' + i + '" data-key="loginUser" value="' + esc(row.loginUser) +
+        '" autocomplete="off" spellcheck="false" autocapitalize="off"></label>' +
+      '<label>Camera password<input class="' + bad + '" type="password" autocomplete="new-password" data-row="' + i +
+        '" data-key="loginPassword" value="' + esc(row.loginPassword) + '"></label>' +
+      (has ? '<button class="loginbtn" data-login-clear="' + i + '">Use the shared login</button>' : "") +
+      '<button class="loginbtn" data-login-cancel="' + i + '">Leave unchanged</button>' +
+      '<span class="hint">' + (has
+        ? "A blank field keeps what is stored. Stored values are never shown."
+        : "Fill both, or leave both blank to use the shared login (Admin tab).") + "</span></div>";
+  }
+
   window.Admin = { show, status, online, startOnline };
+  window.Admin.cameraLoginForm = cameraLoginForm;
 })();

@@ -9,15 +9,11 @@ import (
 	"testing"
 )
 
-// useFileSecrets points the rig at an encrypted store and key file under its scratch folder.
+// useFileSecrets returns the rig's encrypted store (rigConfig names it and its key file under the
+// scratch folder), with no key from this process's environment.
 func (r *rig) useFileSecrets() string {
 	r.t.Setenv("HOLOCRON_SECRET_KEY", "")
-	file := filepath.Join(r.base(), "secrets", "s.enc")
-	key := filepath.Join(r.base(), "secrets", "s.key")
-	cfg, _ := os.ReadFile(r.cfg)
-	add := `"secrets": {"backend": "file", "file": ` + jsonString(file) + `, "keyFile": ` + jsonString(key) + `}, "web"`
-	os.WriteFile(r.cfg, []byte(strings.Replace(string(cfg), `"web"`, add, 1)), 0o644)
-	return file
+	return filepath.Join(r.base(), "auth", "rig.enc")
 }
 
 func jsonString(s string) string { b, _ := json.Marshal(s); return string(b) }
