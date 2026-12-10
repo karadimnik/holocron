@@ -110,10 +110,11 @@ git clone https://github.com/karadimnik/holocron.git && cd holocron
 go build ./cmd/holocron                             # this OS; no third-party dependencies
 GOOS=linux GOARCH=arm64 go build ./cmd/holocron     # cross-compile any released target
 ./build-holocron.sh                                 # developer build: gofmt, vet and tests, then holocron.exe (windows/amd64)
-                                                    # (it always builds the Windows exe; on a Mac use go build, above)
+./build-holocron.sh --target linux/arm64            # the same checks, then dist/holocron_linux_arm64 (or --all)
+./build-holocron.sh --pull --deploy-pi user@192.168.1.50   # pull, build and update a Raspberry Pi over ssh
 ```
 
-More: [building and testing](docs/development.md).
+More: [building and testing](docs/development.md) and [updating a Raspberry Pi](docs/development.md#update-the-pi).
 
 ## Quick start
 
