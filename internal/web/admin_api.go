@@ -49,6 +49,9 @@ const (
 	ActionAdminReload       = "web.admin.reload"
 	ActionAdminSessions     = "web.admin.sessions"
 	ActionAdminSessionEnd   = "web.admin.sessions.end"
+	ActionAdminDiscoverScan = "web.admin.discover.scan"
+	ActionAdminDiscoverFix  = "web.admin.discover.fix"
+	ActionAdminDiscoverMACs = "web.admin.discover.macs"
 )
 
 // adminActions: name, mutating, audited read.
@@ -66,6 +69,8 @@ var adminActions = []struct {
 	{ActionAdminAutostart, false, true}, {ActionAdminAutostartSet, true, true},
 	{ActionAdminReload, true, true},
 	{ActionAdminSessionEnd, true, true},
+	// the scan probes the LAN, so it counts as an action like `cam discover`
+	{ActionAdminDiscoverScan, true, true}, {ActionAdminDiscoverFix, true, true}, {ActionAdminDiscoverMACs, true, true},
 	{ActionAdminSessions, false, false}, // read-only and polled by the admin strip: DEBUG records
 	{ActionAdminHealth, false, false},   // read-only and polled: its records stay at DEBUG, out of the audit stream
 }
@@ -81,6 +86,7 @@ func init() {
 // package's tests) those sections answer 501. An error that IsInputError answers 422, one wrapping cli.ErrRefused
 // 409, any other 500. Messages are the command line's own text.
 type AdminTools interface {
+	discoverTools
 	// ConfigKeys is the allow-list of `holocron config set` with values, defaults and rules.
 	ConfigKeys(ctx context.Context) ([]ConfigKey, error)
 	// SetConfigKey is `holocron config set <key> <value>` (value nil: `config unset <key>`); a
@@ -153,6 +159,9 @@ func (a *API) adminRoutes(mux *http.ServeMux) {
 	handleAction(mux, a.runner, "POST /api/admin/users/unlock", ActionAdminUsersUnlock, a.handleAdminUserUnlock)
 	handleAction(mux, a.runner, "GET /api/admin/camera-login", ActionAdminSecretStatus, a.handleAdminCameraLogin)
 	handleAction(mux, a.runner, "POST /api/admin/camera-login", ActionAdminSecretSet, a.handleAdminCameraLoginSet)
+	handleAction(mux, a.runner, "POST /api/admin/discover", ActionAdminDiscoverScan, a.handleAdminDiscover)
+	handleAction(mux, a.runner, "POST /api/admin/discover/fix", ActionAdminDiscoverFix, a.handleAdminDiscoverFix)
+	handleAction(mux, a.runner, "POST /api/admin/discover/macs", ActionAdminDiscoverMACs, a.handleAdminDiscoverMACs)
 	handleAction(mux, a.runner, "GET /api/admin/tls", ActionAdminTLSCA, a.handleAdminTLS)
 	handleAction(mux, a.runner, "GET /api/admin/tls/ca.crt", ActionAdminTLSPrint, a.handleAdminTLSCert)
 	handleAction(mux, a.runner, "POST /api/admin/tls/rotate", ActionAdminTLSRotate, a.handleAdminTLSRotate)

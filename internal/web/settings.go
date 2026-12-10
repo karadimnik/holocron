@@ -48,6 +48,8 @@ type CameraPut struct {
 	IP           string `json:"ip"`
 	Quality      string `json:"quality"`
 	Record       bool   `json:"record"`
+	// MAC is read for a new camera only (one added from a network scan); an existing one keeps its own.
+	MAC string `json:"mac,omitempty"`
 	// The camera's own login, write-only: empty keeps what is stored, LoginClear
 	// goes back to the shared login. It is stored in the secrets store only.
 	LoginUser     string `json:"loginUser,omitempty"`

@@ -207,6 +207,7 @@ func FindCamera(path, name string) (config.Camera, error) {
 type CameraRow struct {
 	OriginalName, Name, IP, Quality string
 	Record                          bool
+	MAC                             string // read for a new camera only
 	Login                           LoginChange
 }
 
@@ -268,6 +269,9 @@ func PutCameras(path string, rows []CameraRow, logins *Logins) (int, error) {
 		if orig < 0 || old[orig].Name != cam.Name || old[orig].IP != cam.IP || old[orig].Quality != cam.Quality || old[orig].Record != cam.Record {
 			changed++
 			edited[i] = true
+		}
+		if r.OriginalName == "" {
+			cam.MAC = r.MAC
 		}
 		origin := ""
 		if orig >= 0 {

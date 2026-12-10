@@ -21,6 +21,7 @@ import (
 	"holocron/internal/cli"
 	"holocron/internal/config"
 	"holocron/internal/ctlapi"
+	"holocron/internal/discover"
 	"holocron/internal/osx"
 	"holocron/internal/status"
 	"holocron/internal/supervise"
@@ -104,7 +105,7 @@ type rig struct {
 	auto      *autostart.Env
 	exe       string // this executable as the commands see it
 	doctor    func(*doctorDeps)
-	discover  func(*discoverDeps)
+	discover  func(*discover.Deps)
 	extraEnv  map[string]string // more variables the commands see
 }
 

@@ -27,7 +27,7 @@ func (w webSettings) CameraLogins(ctx context.Context, names []string) map[strin
 func (w webSettings) PutCameras(ctx context.Context, path string, rows []web.CameraPut) (web.SettingsApplied, []web.FieldError, error) {
 	in := make([]app.CameraRow, len(rows))
 	for i, r := range rows {
-		in[i] = app.CameraRow{OriginalName: r.OriginalName, Name: r.Name, IP: r.IP, Quality: r.Quality, Record: r.Record,
+		in[i] = app.CameraRow{OriginalName: r.OriginalName, Name: r.Name, IP: r.IP, Quality: r.Quality, Record: r.Record, MAC: r.MAC,
 			Login: app.LoginChange{User: r.LoginUser, Password: r.LoginPassword, Clear: r.LoginClear}}
 	}
 	var out bytes.Buffer

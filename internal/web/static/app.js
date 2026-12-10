@@ -930,6 +930,7 @@ function renderCameraRows() {
     (camerasDirty() ? " · unsaved changes" : "");
   el("saveCams").disabled = !camerasDirty();
   el("discardCams").disabled = !camerasDirty();
+  if (window.Admin) window.Admin.renderDiscover();
 }
 
 async function saveCameras() {
@@ -1460,11 +1461,13 @@ el("setRows").addEventListener("input", (event) => {
   if (!field || field.dataset.row === undefined) return;
   const row = rows[Number(field.dataset.row)];
   row[field.dataset.key] = field.value;
+  if (field.dataset.key === "ip") delete row.mac; // a scanned MAC belongs to the scanned address
   if (field.dataset.key.startsWith("login")) el("loginState" + field.dataset.row).textContent = loginState(row);
   el("camCount").textContent = rows.length + (rows.length === 1 ? " camera" : " cameras") +
     (camerasDirty() ? " · unsaved changes" : "");
   el("saveCams").disabled = !camerasDirty();
   el("discardCams").disabled = !camerasDirty();
+  if (window.Admin) window.Admin.renderDiscover();
 });
 
 el("addCam").onclick = () => {
@@ -1526,6 +1529,7 @@ async function detectAccess() {
   remoteSession = remote;
   // inert: not focusable, not clickable, hidden from assistive technology as editable.
   for (const panel of document.querySelectorAll('section[data-tab="set"] > .panel:not(#tlsPanel)')) panel.inert = viewOnly;
+  el("discoverPanel").classList.toggle("hide", viewOnly); // the view-only listener refuses the scan
   // Settings are the admins'; the Admin tab also needs a listener that is not view-only.
   document.querySelector('nav.tabs button[data-t="set"]').classList.toggle("hide", viewer);
   el("adminTab").classList.toggle("hide", viewer || readOnly);
